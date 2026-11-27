@@ -1,5 +1,6 @@
-import { pgTable, text, serial, timestamp, integer, uuid } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, uuid, check, uniqueIndex } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -41,10 +42,13 @@ export const ratings = pgTable("ratings", {
   id: uuid("id").primaryKey().defaultRandom(),
   restaurantId: uuid("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  score: integer("score").notNull(), // 1-10
+  score: integer("score").notNull(), // 1-6
   comment: text("comment"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (table) => [
+  check("ratings_score_range", sql`${table.score} BETWEEN 1 AND 6`),
+  uniqueIndex("ratings_restaurant_user_unique").on(table.restaurantId, table.userId),
+]);
 
 export const usersRelations = relations(users, ({ many }) => ({
   groups: many(groupMembers),

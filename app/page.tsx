@@ -8,6 +8,7 @@ import {
   ChevronDown,
   CircleUserRound,
   Crown,
+  ExternalLink,
   Mail,
   MapPin,
   Plus,
@@ -28,15 +29,22 @@ type Restaurant = {
   rating?: number;
   color: string;
   symbol: string;
+  address?: string;
+  websiteUrl?: string;
+  imageUrl?: string;
+  openStreetMapUrl?: string;
 };
 
 type WorldwideRestaurant = {
   id: string;
   name: string;
   cuisine: string;
+  address: string;
   neighborhood: string;
   country: string;
   openStreetMapUrl: string;
+  websiteUrl?: string;
+  imageUrl?: string;
 };
 
 type GroupMember = {
@@ -142,6 +150,9 @@ const messages = {
     enterSearch: "Enter a restaurant name or a cuisine and city to search the world.",
     noWorldResults: "No restaurants found. Try a restaurant name or a city with cuisine, like “sushi in Tokyo”.",
     addressMissing: "Address not listed",
+    photoUnavailable: "No restaurant photo listed",
+    website: "Restaurant website",
+    websiteNotListed: "Website not listed",
     saveToList: "Save to my list",
     savedToList: "Saved to my list",
     openStreetMap: "OpenStreetMap",
@@ -257,6 +268,9 @@ const messages = {
     enterSearch: "Skriv inn et restaurantnavn eller kjøkken og by for å søke globalt.",
     noWorldResults: "Ingen restauranter funnet. Prøv et navn eller kjøkken og by, som «sushi i Tokyo». ",
     addressMissing: "Adresse ikke oppgitt",
+    photoUnavailable: "Restaurantbilde ikke oppført",
+    website: "Restaurantens nettside",
+    websiteNotListed: "Nettside ikke oppført",
     saveToList: "Lagre på listen min",
     savedToList: "Lagret på listen min",
     openStreetMap: "OpenStreetMap",
@@ -539,6 +553,10 @@ export default function Home() {
         status: "Want to try",
         color: "from-amber-100 via-orange-50 to-stone-50",
         symbol: "🍽️",
+        address: result.address,
+        websiteUrl: result.websiteUrl,
+        imageUrl: result.imageUrl,
+        openStreetMapUrl: result.openStreetMapUrl,
       }, ...current];
     });
   }
@@ -721,9 +739,12 @@ export default function Home() {
 
             <div id="restaurants" className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {searchMode === "list" && visibleRestaurants.map((restaurant) => <article key={restaurant.id} className="rounded-lg border border-[#e6e0dc] bg-white p-4 transition hover:border-[#ded2d1] hover:shadow-[0_8px_24px_-20px_rgba(43,32,34,.35)]">
+                {restaurant.imageUrl && <div className="-mx-4 -mt-4 mb-4 overflow-hidden rounded-t-lg"><RestaurantPhoto imageUrl={restaurant.imageUrl} name={restaurant.name} missingLabel={t.photoUnavailable} /></div>}
                 <div className="flex items-center justify-between gap-3"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-[#edf0f3] text-[#5b6577]" : "bg-[#f4eee5] text-[#725827]"}`}>{restaurant.status === "Been there" ? t.beenThere : t.wantToTry}</span>{restaurant.rating && <span className="flex items-center gap-1 text-xs font-semibold text-[#4c4440]"><Star size={13} className="fill-[#bf9850] text-[#bf9850]" />{restaurant.rating}/6</span>}</div>
                 <h2 className="mt-4 truncate text-[17px] font-semibold tracking-[-.02em]">{restaurant.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{restaurant.cuisine}</p>
-                <p className="mt-4 flex items-center gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="text-[#92626b]" />{restaurant.neighborhood}</p><p className="mt-3 min-h-8 border-t border-[#f1ece9] pt-3 text-xs leading-5 text-[#6e655f]">{restaurant.note}</p>
+                <p className="mt-4 flex items-start gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#92626b]" />{restaurant.address && safeExternalHref(restaurant.openStreetMapUrl) ? <a href={safeExternalHref(restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="underline decoration-[#d1c8c4] underline-offset-4">{restaurant.address}</a> : restaurant.address || restaurant.neighborhood}</p>
+                <div className="mt-2 flex items-center gap-3">{safeExternalHref(restaurant.openStreetMapUrl) && <a href={safeExternalHref(restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}{safeExternalHref(restaurant.websiteUrl) && <a href={safeExternalHref(restaurant.websiteUrl)} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4"><ExternalLink size={13} />{t.website}</a>}</div>
+                <p className="mt-3 min-h-8 border-t border-[#f1ece9] pt-3 text-xs leading-5 text-[#6e655f]">{restaurant.note}</p>
                 <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#f1ece9] pt-3">
                   {restaurant.status === "Want to try" ? <button type="button" onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Been there", rating: current.rating ?? 5 }))} className="rounded-md bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] hover:bg-[#ede1e2]">{t.markVisited}</button> : <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-[#6e655f]">{t.yourRating}<input aria-label={`${t.yourRating}: ${restaurant.name}`} type="range" min="1" max="6" step="1" value={restaurant.rating ?? 5} onChange={(event) => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: Number(event.target.value) }))} className="min-w-0 flex-1 accent-[#7a3c47]" /><span className="w-7 text-right font-semibold text-[#43383a]">{restaurant.rating ?? 5}/6</span></label>}
                   {restaurant.status === "Been there" && <button type="button" aria-label={`${t.moveBack}: ${restaurant.name}`} title={t.moveBack} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Want to try", rating: undefined }))} className="rounded-md px-2 py-2 text-[11px] text-[#6e655f] hover:bg-[#f5f0ed]">{t.undo}</button>}
@@ -738,7 +759,16 @@ export default function Home() {
             {searchMode === "world" && query.trim().length >= 2 && !searchingWorld && !worldError && worldResults.length === 0 && <p className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white py-12 text-center text-sm text-[#6e655f]">{t.noWorldResults}</p>}
             {searchMode === "world" && worldResults.map((result) => {
               const saved = activeRestaurants.some((restaurant) => restaurant.id === result.id);
-              return <article key={result.id} className="mt-4 rounded-lg border border-[#e6e0dc] bg-white p-4"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#6e655f]">OpenStreetMap</p><h2 className="mt-3 truncate text-[17px] font-semibold">{result.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{result.cuisine}</p><p className="mt-4 flex items-start gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#92626b]" />{[result.neighborhood, result.country].filter(Boolean).join(", ") || t.addressMissing}</p><div className="mt-4 flex items-center justify-between border-t border-[#f1ece9] pt-3"><button type="button" disabled={saved} onClick={() => saveWorldRestaurant(result)} className="rounded-md bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] disabled:cursor-default disabled:opacity-60">{saved ? (activeGroup ? t.savedToGroup : t.savedToList) : (activeGroup ? t.saveToGroup : t.saveToList)}</button><a href={result.openStreetMapUrl} target="_blank" rel="noreferrer" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a></div></article>;
+              const address = [result.address || result.neighborhood, result.country].filter(Boolean).join(", ");
+              const mapUrl = safeExternalHref(result.openStreetMapUrl);
+              const websiteUrl = safeExternalHref(result.websiteUrl);
+              return <article key={result.id} className="mt-4 overflow-hidden rounded-lg border border-[#e6e0dc] bg-white">
+                <RestaurantPhoto imageUrl={result.imageUrl} name={result.name} missingLabel={t.photoUnavailable} />
+                <div className="p-4"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#6e655f]">OpenStreetMap</p><h2 className="mt-2 truncate text-[17px] font-semibold">{result.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{result.cuisine}</p>
+                  <p className="mt-4 flex items-start gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#92626b]" />{address && mapUrl ? <a href={mapUrl} target="_blank" rel="noreferrer noopener" className="underline decoration-[#d1c8c4] underline-offset-4">{address}</a> : address || t.addressMissing}</p>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#f1ece9] pt-3"><button type="button" disabled={saved} onClick={() => saveWorldRestaurant(result)} className="rounded-md bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] disabled:cursor-default disabled:opacity-60">{saved ? (activeGroup ? t.savedToGroup : t.savedToList) : (activeGroup ? t.saveToGroup : t.saveToList)}</button><div className="flex flex-wrap items-center gap-3">{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}{websiteUrl ? <a href={websiteUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4"><ExternalLink size={13} />{t.website}</a> : <span className="text-xs text-[#6e655f]">{t.websiteNotListed}</span>}</div></div>
+                </div>
+              </article>;
             })}
             {searchMode === "world" && <p className="mt-4 text-center text-[11px] text-[#6e655f]">{t.mapAttribution} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline underline-offset-2">OpenStreetMap contributors</a> · {t.mapIncomplete}</p>}
             {searchMode === "list" && !activeGroup && <p className="mt-4 text-center text-[11px] text-[#6e655f]">{t.localOnly}</p>}
@@ -792,6 +822,37 @@ function StatCard({ label, value, suffix }: { label: string; value: number; suff
   return <div className="rounded-lg border border-[#e6e0dc] bg-white p-4"><p className="text-xs font-medium text-[#6e655f]">{label}</p><p className="mt-2 text-2xl font-semibold tracking-tight">{value}<span className="ml-2 text-xs font-normal text-[#6e655f]">{suffix}</span></p></div>;
 }
 
+function safeExternalHref(value: string | undefined, allowHttp = true) {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (allowHttp ? !["http:", "https:"].includes(url.protocol) : url.protocol !== "https:") return undefined;
+    if (url.username || url.password || hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".internal")) return undefined;
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || hostname.includes(":")) return undefined;
+    if (!hostname.includes(".")) return undefined;
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function RestaurantPhoto({ imageUrl, name, missingLabel }: { imageUrl?: string; name: string; missingLabel: string }) {
+  const [failed, setFailed] = useState(false);
+  const safeImageUrl = safeExternalHref(imageUrl, false);
+
+  if (safeImageUrl && !failed) {
+    return <div className="relative h-40 w-full overflow-hidden bg-[#f3e9e9]">
+      <Image src={safeImageUrl} alt={name} fill sizes="(max-width: 640px) 100vw, (max-width: 1200px) 50vw, 33vw" unoptimized onError={() => setFailed(true)} className="object-cover" />
+    </div>;
+  }
+
+  return <div role="img" aria-label={`${name}. ${missingLabel}`} className="flex h-40 w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#f5efed] to-[#eee5e3] text-[#70424a]">
+    <Utensils size={24} strokeWidth={1.6} aria-hidden="true" />
+    <span className="px-4 text-center text-xs font-medium">{missingLabel}</span>
+  </div>;
+}
+
 function isRestaurant(value: unknown): value is Restaurant {
   if (!value || typeof value !== "object") return false;
   const restaurant = value as Partial<Restaurant>;
@@ -803,7 +864,11 @@ function isRestaurant(value: unknown): value is Restaurant {
     (restaurant.status === "Want to try" || restaurant.status === "Been there") &&
     (restaurant.rating === undefined || (typeof restaurant.rating === "number" && restaurant.rating >= 1 && restaurant.rating <= 6)) &&
     typeof restaurant.color === "string" &&
-    typeof restaurant.symbol === "string";
+    typeof restaurant.symbol === "string" &&
+    (restaurant.address === undefined || typeof restaurant.address === "string") &&
+    (restaurant.websiteUrl === undefined || typeof restaurant.websiteUrl === "string") &&
+    (restaurant.imageUrl === undefined || typeof restaurant.imageUrl === "string") &&
+    (restaurant.openStreetMapUrl === undefined || typeof restaurant.openStreetMapUrl === "string");
 }
 
 function isDiningGroup(value: unknown): value is DiningGroup {

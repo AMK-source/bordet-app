@@ -5,14 +5,14 @@ Restaurant bucket list and rating app for groups of friends.
 ## Features
 
 - **Restaurant List** - Add places with cuisine, neighborhood, and a note; mark them as "want to try" or "visited"
-- **Worldwide Restaurant Search** - Find OpenStreetMap-listed restaurants by name or cuisine and city
+- **Worldwide Restaurant Search** - Find OpenStreetMap-listed restaurants with address, map, website, and any listed photo metadata
 - **Rating System** - Personal 1-6 scores and an automatically calculated average
 - **Browser Persistence** - Keep the preview list across refreshes on the same browser
 - **Welcome Screen** - Start each app visit with a photo-led welcome page; first-time visitors add their name
 - **Mobile Navigation** - Use in-app tabs for lists, groups, search, and profile, with iOS safe-area support
 - **Group List Preview** - Create groups, add member profile previews, and keep a group restaurant list in the current browser
 
-The current list, user name, language choice, and group preview are stored in the browser and do not sync across people or devices. Adding a group member currently saves a local profile preview; it does not send an invitation. Live group sharing requires Supabase Auth and database credentials plus deployed database policies. Worldwide search uses OpenStreetMap data and may not include every restaurant. The welcome screen appears on every app visit; the first visit asks the user for a name. The interface is available in English and Norwegian Bokmål.
+The current list, user name, language choice, and group preview are stored in the browser and do not sync across people or devices. Adding a group member currently saves a local profile preview; it does not send an invitation. Live group sharing requires Supabase Auth and database credentials plus deployed database policies. Worldwide search uses OpenStreetMap data and may not include every restaurant; address, website, and photo coverage depends on what contributors have added. The welcome screen appears on every app visit; the first visit asks the user for a name. The interface is available in English and Norwegian Bokmål.
 
 ## Tech Stack
 
