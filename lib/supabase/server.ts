@@ -1,7 +1,12 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { isSupabaseConfigured } from "./config";
 
 export async function createClient() {
+  if (!isSupabaseConfigured()) {
+    throw new Error("Cloud accounts are not configured for this deployment.");
+  }
+
   const cookieStore = await cookies();
 
   return createServerClient(

@@ -1,100 +1,82 @@
-import { pgTable, text, serial, timestamp, integer, uuid, check, uniqueIndex } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
 import { sql } from "drizzle-orm";
+import { check, index, pgSchema, pgTable, serial, text, timestamp, uniqueIndex, uuid, integer } from "drizzle-orm/pg-core";
 
-export const users = pgTable("users", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  email: text("email").unique().notNull(),
-  fullName: text("full_name"),
-  avatar: text("avatar"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+const authSchema = pgSchema("auth");
+const authUsers = authSchema.table("users", {
+  id: uuid("id").primaryKey(),
 });
 
-export const groups = pgTable("groups", {
+export const profiles = pgTable("profiles", {
+  id: uuid("id").primaryKey().references(() => authUsers.id, { onDelete: "cascade" }),
+  fullName: text("full_name").notNull().default(""),
+  avatarUrl: text("avatar_url"),
+  preferredLanguage: text("preferred_language").notNull().default("en"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [check("profiles_language_valid", sql`${table.preferredLanguage} in ('en', 'nb')`)]);
+
+export const diningGroups = pgTable("dining_groups", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   description: text("description"),
-  createdBy: uuid("created_by").notNull().references(() => users.id),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+  createdBy: uuid("created_by").notNull().references(() => authUsers.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [check("dining_groups_name_length", sql`length(btrim(${table.name})) between 1 and 60`)]);
 
 export const groupMembers = pgTable("group_members", {
   id: serial("id").primaryKey(),
-  groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  joinedAt: timestamp("joined_at").defaultNow().notNull(),
-});
+  groupId: uuid("group_id").notNull().references(() => diningGroups.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => authUsers.id, { onDelete: "cascade" }),
+  role: text("role").notNull().default("member"),
+  joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check("group_members_role_valid", sql`${table.role} in ('owner', 'member')`),
+  uniqueIndex("group_members_group_user_unique").on(table.groupId, table.userId),
+]);
 
 export const restaurants = pgTable("restaurants", {
   id: uuid("id").primaryKey().defaultRandom(),
-  groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
+  ownerId: uuid("owner_id").notNull().references(() => authUsers.id, { onDelete: "cascade" }),
+  groupId: uuid("group_id").references(() => diningGroups.id, { onDelete: "cascade" }),
+  externalPlaceId: text("external_place_id"),
   name: text("name").notNull(),
-  cuisine: text("cuisine"),
-  address: text("address"),
-  image: text("image"),
-  status: text("status").notNull().default("want_to_try"), // want_to_try, visited
-  addedBy: uuid("added_by").notNull().references(() => users.id),
-  visitedAt: timestamp("visited_at"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+  cuisine: text("cuisine").notNull().default(""),
+  address: text("address").notNull().default(""),
+  neighborhood: text("neighborhood").notNull().default(""),
+  note: text("note").notNull().default(""),
+  status: text("status").notNull().default("want_to_try"),
+  imageUrl: text("image_url"),
+  websiteUrl: text("website_url"),
+  mapUrl: text("map_url"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check("restaurants_name_length", sql`length(btrim(${table.name})) between 1 and 160`),
+  check("restaurants_status_valid", sql`${table.status} in ('want_to_try', 'visited')`),
+  index("restaurants_owner_id_idx").on(table.ownerId),
+  index("restaurants_group_id_idx").on(table.groupId),
+]);
 
-export const ratings = pgTable("ratings", {
+export const restaurantRatings = pgTable("restaurant_ratings", {
   id: uuid("id").primaryKey().defaultRandom(),
   restaurantId: uuid("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  score: integer("score").notNull(), // 1-6
+  userId: uuid("user_id").notNull().references(() => authUsers.id, { onDelete: "cascade" }),
+  score: integer("score").notNull(),
   comment: text("comment"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
-  check("ratings_score_range", sql`${table.score} BETWEEN 1 AND 6`),
+  check("ratings_score_range", sql`${table.score} between 1 and 6`),
   uniqueIndex("ratings_restaurant_user_unique").on(table.restaurantId, table.userId),
 ]);
 
-export const usersRelations = relations(users, ({ many }) => ({
-  groups: many(groupMembers),
-  restaurants: many(restaurants),
-  ratings: many(ratings),
-}));
-
-export const groupsRelations = relations(groups, ({ many, one }) => ({
-  members: many(groupMembers),
-  restaurants: many(restaurants),
-  creator: one(users, {
-    fields: [groups.createdBy],
-    references: [users.id],
-  }),
-}));
-
-export const groupMembersRelations = relations(groupMembers, ({ one }) => ({
-  group: one(groups, {
-    fields: [groupMembers.groupId],
-    references: [groups.id],
-  }),
-  user: one(users, {
-    fields: [groupMembers.userId],
-    references: [users.id],
-  }),
-}));
-
-export const restaurantsRelations = relations(restaurants, ({ many, one }) => ({
-  ratings: many(ratings),
-  addedByUser: one(users, {
-    fields: [restaurants.addedBy],
-    references: [users.id],
-  }),
-  group: one(groups, {
-    fields: [restaurants.groupId],
-    references: [groups.id],
-  }),
-}));
-
-export const ratingsRelations = relations(ratings, ({ one }) => ({
-  restaurant: one(restaurants, {
-    fields: [ratings.restaurantId],
-    references: [restaurants.id],
-  }),
-  user: one(users, {
-    fields: [ratings.userId],
-    references: [users.id],
-  }),
-}));
+export const groupInvitations = pgTable("group_invitations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  groupId: uuid("group_id").notNull().references(() => diningGroups.id, { onDelete: "cascade" }),
+  invitedEmail: text("invited_email").notNull(),
+  invitationToken: uuid("invitation_token").notNull().unique(),
+  invitedBy: uuid("invited_by").notNull().references(() => authUsers.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).default(sql`now() + interval '7 days'`).notNull(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+}, (table) => [
+  check("group_invitations_email_normalized", sql`${table.invitedEmail} = lower(btrim(${table.invitedEmail}))`),
+  index("group_invitations_email_idx").on(table.invitedEmail),
+]);

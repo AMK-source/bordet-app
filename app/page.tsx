@@ -1,7 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import {
   ArrowRight,
   Check,
@@ -18,20 +20,26 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { loadCloudSpace, persistRestaurantChanges } from "@/lib/cloud-space";
 
 type Restaurant = {
-  id: number | string;
+  id: string;
   name: string;
   cuisine: string;
   neighborhood: string;
   note: string;
   status: "Want to try" | "Been there";
   rating?: number;
+  ratingAverage?: number;
+  ratingCount?: number;
   color: string;
   symbol: string;
+  externalPlaceId?: string;
   address?: string;
   websiteUrl?: string;
   imageUrl?: string;
+  mapUrl?: string;
   openStreetMapUrl?: string;
 };
 
@@ -61,29 +69,69 @@ type DiningGroup = {
   restaurants: Restaurant[];
 };
 
+type LegacyRestaurant = Omit<Restaurant, "id"> & { id: number | string };
+
 const STORAGE_KEY = "bordet:preview-restaurants:v2";
 const LEGACY_STORAGE_KEY = "bordet:preview-restaurants:v1";
 
 const starterRestaurants: Restaurant[] = [
-  { id: 1, name: "Bar Amour", cuisine: "French · Wine bar", neighborhood: "Grünerløkka", note: "The tiny place Maya keeps talking about", status: "Want to try", color: "from-rose-200 via-orange-100 to-amber-50", symbol: "🍷" },
-  { id: 2, name: "Hrimnir Ramen", cuisine: "Japanese · Ramen", neighborhood: "Vulkan", note: "Go on a cold evening", status: "Been there", rating: 5, color: "from-amber-200 via-orange-100 to-yellow-50", symbol: "🍜" },
-  { id: 3, name: "Smalhans", cuisine: "Nordic · Seasonal", neighborhood: "St. Hanshaugen", note: "Book the sharing menu", status: "Want to try", color: "from-lime-200 via-emerald-100 to-stone-50", symbol: "🥬" },
-  { id: 4, name: "Little Saigon", cuisine: "Vietnamese · Casual", neighborhood: "Tøyen", note: "Our favorite after-work pho", status: "Been there", rating: 5, color: "from-sky-200 via-cyan-100 to-stone-50", symbol: "🍲" },
-  { id: 5, name: "Betong", cuisine: "Pizza · Natural wine", neighborhood: "Tøyen", note: "Try the seasonal special", status: "Want to try", color: "from-orange-200 via-red-100 to-stone-50", symbol: "🍕" },
-  { id: 6, name: "Kolonialen", cuisine: "European · Bistro", neighborhood: "Bislett", note: "A lovely long-lunch spot", status: "Been there", rating: 4, color: "from-violet-200 via-rose-100 to-stone-50", symbol: "🍽️" },
+  { id: "1", name: "Bar Amour", cuisine: "French · Wine bar", neighborhood: "Grünerløkka", note: "The tiny place Maya keeps talking about", status: "Want to try", color: "from-rose-200 via-orange-100 to-amber-50", symbol: "🍷" },
+  { id: "2", name: "Hrimnir Ramen", cuisine: "Japanese · Ramen", neighborhood: "Vulkan", note: "Go on a cold evening", status: "Been there", rating: 5, color: "from-amber-200 via-orange-100 to-yellow-50", symbol: "🍜" },
+  { id: "3", name: "Smalhans", cuisine: "Nordic · Seasonal", neighborhood: "St. Hanshaugen", note: "Book the sharing menu", status: "Want to try", color: "from-lime-200 via-emerald-100 to-stone-50", symbol: "🥬" },
+  { id: "4", name: "Little Saigon", cuisine: "Vietnamese · Casual", neighborhood: "Tøyen", note: "Our favorite after-work pho", status: "Been there", rating: 5, color: "from-sky-200 via-cyan-100 to-stone-50", symbol: "🍲" },
+  { id: "5", name: "Betong", cuisine: "Pizza · Natural wine", neighborhood: "Tøyen", note: "Try the seasonal special", status: "Want to try", color: "from-orange-200 via-red-100 to-stone-50", symbol: "🍕" },
+  { id: "6", name: "Kolonialen", cuisine: "European · Bistro", neighborhood: "Bislett", note: "A lovely long-lunch spot", status: "Been there", rating: 4, color: "from-violet-200 via-rose-100 to-stone-50", symbol: "🍽️" },
 ];
 
 const filters = ["Everything", "Want to try", "Been there"] as const;
 type Filter = (typeof filters)[number];
 type Language = "en" | "nb";
 type MobileTab = "list" | "groups" | "search" | "profile";
+type CloudUser = { id: string; email: string; fullName: string };
 
 const PROFILE_STORAGE_KEY = "bordet:profile:v1";
 const GROUPS_STORAGE_KEY = "bordet:groups:v1";
+const PENDING_INVITATION_KEY = "bordet:pending-invitation:v1";
 
 const messages = {
   en: {
     appLoading: "Loading your space…",
+    retry: "Retry",
+    skipToContent: "Skip to content",
+    cloudSync: "Your account, groups, and lists sync across devices.",
+    cloudNotConfigured: "Cloud accounts are not enabled yet. Guest mode saves only in this browser.",
+    cloudSetup: "Add your Supabase project URL and public key, then apply the database migration to enable accounts and sharing.",
+    account: "Account",
+    email: "Email address",
+    password: "Password",
+    createAccount: "Create account",
+    signIn: "Sign in",
+    signOut: "Sign out",
+    switchToLogin: "Already have an account? Sign in",
+    switchToSignup: "New to Bordet? Create an account",
+    forgotPassword: "Forgot your password?",
+    resetEmailSent: "Password reset instructions have been sent to your email.",
+    verificationSent: "Check your email to confirm your account, then sign in.",
+    authError: "We could not sign you in. Check your details and try again.",
+    cloudSyncError: "We could not save that change to your account. Try again in a moment.",
+    groupCloudNote: "This list is shared with the members of your group.",
+    groupAverage: "Group average",
+    inviteReady: "Invitation ready for {email}. Send it to let them join this group.",
+    sendGroupInvitation: "Create invitation",
+    copyInvitation: "Copy invitation link",
+    inviteCopied: "Invitation link copied",
+    sendInvitationEmail: "Open email",
+    invitationEmailSubject: "Join our Bordet dinner group",
+    invitationEmailBody: (groupName: string, link: string) => `Join ${groupName} on Bordet: ${link}`,
+    invitationExpired: "This invitation is invalid or has expired.",
+    invitationAccepted: "You joined the group. Sign in to see its restaurant list.",
+    invitationSignIn: "Sign in with the invited email address to accept this group invitation.",
+    openBordet: "Open Bordet",
+    downloadMyData: "Download my data",
+    deleteAccount: "Delete account",
+    deleteAccountConfirm: "Delete your account and personal data? Groups you own and their restaurant lists will also be deleted.",
+    deleteAccountFailed: "We could not delete this account. Please contact support.",
+    privacyPolicy: "Privacy and data",
     language: "Language",
     english: "English",
     norwegian: "Norsk",
@@ -96,7 +144,7 @@ const messages = {
     enterBordet: "Enter Bordet",
     yourName: "Your name",
     namePlaceholder: "Enter your name",
-    profileStored: "Your name and language stay on this browser until accounts are added.",
+    profileStored: "Guest details stay on this browser only.",
     continue: "Continue",
     greeting: (name: string) => `Welcome, ${name}!`,
     heroSubtitle: "Your places to try, the meals you loved, all in one place.",
@@ -202,6 +250,42 @@ const messages = {
   },
   nb: {
     appLoading: "Laster inn din side…",
+    retry: "Prøv igjen",
+    skipToContent: "Hopp til innholdet",
+    cloudSync: "Kontoen, gruppene og listene dine synkroniseres mellom enheter.",
+    cloudNotConfigured: "Skydeling er ikke aktivert ennå. Gjestemodus lagrer bare i denne nettleseren.",
+    cloudSetup: "Legg inn Supabase-URL og offentlig nøkkel, og kjør databasemigreringen for å aktivere kontoer og deling.",
+    account: "Konto",
+    email: "E-postadresse",
+    password: "Passord",
+    createAccount: "Opprett konto",
+    signIn: "Logg inn",
+    signOut: "Logg ut",
+    switchToLogin: "Har du allerede en konto? Logg inn",
+    switchToSignup: "Ny på Bordet? Opprett konto",
+    forgotPassword: "Glemt passordet?",
+    resetEmailSent: "Instruksjoner for å tilbakestille passordet er sendt til e-posten din.",
+    verificationSent: "Sjekk e-posten for å bekrefte kontoen, og logg deretter inn.",
+    authError: "Vi kunne ikke logge deg inn. Kontroller opplysningene og prøv igjen.",
+    cloudSyncError: "Endringen kunne ikke lagres på kontoen din. Prøv igjen om litt.",
+    groupCloudNote: "Denne listen deles med medlemmene i gruppen.",
+    groupAverage: "Gruppens snitt",
+    inviteReady: "Invitasjon klar for {email}. Send den for å invitere personen til gruppen.",
+    sendGroupInvitation: "Lag invitasjon",
+    copyInvitation: "Kopier invitasjonslenke",
+    inviteCopied: "Invitasjonslenken er kopiert",
+    sendInvitationEmail: "Åpne e-post",
+    invitationEmailSubject: "Bli med i middagsgruppen vår på Bordet",
+    invitationEmailBody: (groupName: string, link: string) => `Bli med i ${groupName} på Bordet: ${link}`,
+    invitationExpired: "Invitasjonen er ugyldig eller har utløpt.",
+    invitationAccepted: "Du er med i gruppen. Logg inn for å se restaurantlisten.",
+    invitationSignIn: "Logg inn med e-postadressen invitasjonen ble sendt til.",
+    openBordet: "Åpne Bordet",
+    downloadMyData: "Last ned opplysningene mine",
+    deleteAccount: "Slett konto",
+    deleteAccountConfirm: "Slette kontoen og personopplysningene dine? Gruppene du eier og restaurantlistene deres blir også slettet.",
+    deleteAccountFailed: "Kontoen kunne ikke slettes. Kontakt kundestøtte.",
+    privacyPolicy: "Personvern og data",
     language: "Språk",
     english: "English",
     norwegian: "Norsk",
@@ -214,7 +298,7 @@ const messages = {
     enterBordet: "Gå til Bordet",
     yourName: "Navnet ditt",
     namePlaceholder: "Skriv inn navnet ditt",
-    profileStored: "Navnet og språket ditt lagres i denne nettleseren inntil kontoer er på plass.",
+    profileStored: "Gjestemodus lagrer opplysningene dine bare i denne nettleseren.",
     continue: "Fortsett",
     greeting: (name: string) => `Velkommen, ${name}!`,
     heroSubtitle: "Stedene du vil prøve, måltidene du likte, samlet på ett sted.",
@@ -332,13 +416,28 @@ export default function Home() {
   const [groups, setGroups] = useState<DiningGroup[]>([]);
   const [groupsReady, setGroupsReady] = useState(false);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [cloudClient, setCloudClient] = useState<SupabaseClient | null>(null);
+  const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
+  const [cloudReady, setCloudReady] = useState(false);
+  const [cloudSpaceReady, setCloudSpaceReady] = useState(false);
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudError, setCloudError] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authMode, setAuthMode] = useState<"signup" | "signin">("signup");
+  const [authMessage, setAuthMessage] = useState("");
   const [groupDraft, setGroupDraft] = useState("");
   const [friendNameDraft, setFriendNameDraft] = useState("");
   const [friendEmailDraft, setFriendEmailDraft] = useState("");
   const [friendError, setFriendError] = useState("");
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showAddFriend, setShowAddFriend] = useState(false);
+  const [showAccountDialog, setShowAccountDialog] = useState(false);
   const [selectedProfile, setSelectedProfile] = useState<GroupMember | null>(null);
+  const [inviteLink, setInviteLink] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const previousCloudUserId = useRef<string | null>(null);
   const [filter, setFilter] = useState<Filter>("Everything");
   const [query, setQuery] = useState("");
   const [searchMode, setSearchMode] = useState<"list" | "world">("list");
@@ -375,17 +474,139 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!isSupabaseConfigured()) {
+      setCloudReady(true);
+      setCloudSpaceReady(true);
+      return;
+    }
+
+    let client: SupabaseClient;
+    try {
+      client = createClient();
+      setCloudClient(client);
+    } catch {
+      setCloudError(t.cloudNotConfigured);
+      setCloudReady(true);
+      return;
+    }
+
+    const applyUser = (user: User | null) => {
+      if (!user) {
+        if (previousCloudUserId.current) restoreGuestPreview();
+        previousCloudUserId.current = null;
+        setCloudUser(null);
+        setCloudSpaceReady(true);
+        return;
+      }
+      const nextUser = toCloudUser(user);
+      previousCloudUserId.current = user.id;
+      setCloudSpaceReady(false);
+      setCloudUser(nextUser);
+      setAuthEmail(nextUser.email);
+      setDisplayName((current) => current || nextUser.fullName);
+      setNameDraft((current) => current || nextUser.fullName);
+    };
+
+    void client.auth.getUser().then(({ data, error }) => {
+      if (error) setCloudError(t.cloudSyncError);
+      applyUser(data.user);
+      setCloudReady(true);
+    }).catch(() => {
+      setCloudError(t.cloudSyncError);
+      setCloudReady(true);
+    });
+
+    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
+      applyUser(session?.user ?? null);
+    });
+    return () => subscription.unsubscribe();
+  }, [t.cloudNotConfigured, t.cloudSyncError]);
+
+  useEffect(() => {
+    if (!cloudUser || !cloudClient) return;
+    let cancelled = false;
+    setCloudError("");
+    void loadCloudSpace(cloudClient, cloudUser.id).then(({ restaurants: remoteRestaurants, groups: remoteGroups, preferredLanguage, fullName }) => {
+      if (cancelled) return;
+      const requestedGroupId = new URLSearchParams(window.location.search).get("group");
+      setRestaurants(remoteRestaurants);
+      setGroups(remoteGroups);
+      if (fullName) {
+        setDisplayName(fullName);
+        setNameDraft(fullName);
+      }
+      setLanguage(preferredLanguage);
+      setActiveGroupId((current) => requestedGroupId && remoteGroups.some((group) => group.id === requestedGroupId)
+        ? requestedGroupId
+        : current && remoteGroups.some((group) => group.id === current) ? current : null);
+      if (requestedGroupId && remoteGroups.some((group) => group.id === requestedGroupId)) setHasEntered(true);
+      setGroupsReady(true);
+      setStorageReady(true);
+      setCloudError("");
+      setCloudSpaceReady(true);
+    }).catch(() => {
+      if (!cancelled) setCloudError(t.cloudSyncError);
+    });
+    return () => { cancelled = true; };
+  }, [cloudClient, cloudUser, t.cloudSyncError]);
+
+  useEffect(() => {
+    if (!cloudClient || !cloudUser) return;
+    const refresh = () => {
+      void loadCloudSpace(cloudClient, cloudUser.id).then((space) => {
+        setRestaurants(space.restaurants);
+        setGroups(space.groups);
+      }).catch(() => setCloudError(t.cloudSyncError));
+    };
+    const channel = cloudClient.channel(`bordet-space:${cloudUser.id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "dining_groups" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "group_members" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "restaurants" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "restaurant_ratings" }, refresh)
+      .subscribe();
+    return () => { void cloudClient.removeChannel(channel); };
+  }, [cloudClient, cloudUser, t.cloudSyncError]);
+
+  useEffect(() => {
+    if (!cloudUser || !cloudClient) return;
+    const token = window.localStorage.getItem(PENDING_INVITATION_KEY);
+    if (!token) return;
+    window.localStorage.removeItem(PENDING_INVITATION_KEY);
+
+    void (async () => {
+      const { data, error } = await cloudClient.rpc("accept_group_invitation", { invitation_token: token });
+      if (error || typeof data !== "string") {
+        setAuthMessage(t.invitationExpired);
+        return;
+      }
+      try {
+        const space = await loadCloudSpace(cloudClient, cloudUser.id);
+        setRestaurants(space.restaurants);
+        setGroups(space.groups);
+        setActiveGroupId(data);
+        setSearchMode("list");
+        setMobileTab("list");
+        setHasEntered(true);
+        setAuthMessage(t.invitationAccepted);
+      } catch {
+        setCloudError(t.cloudSyncError);
+      }
+    })().catch(() => setAuthMessage(t.invitationExpired));
+  }, [cloudClient, cloudUser, t.cloudSyncError, t.invitationAccepted, t.invitationExpired]);
+
+  useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
 
   useEffect(() => {
-    if (!profileReady) return;
+    if (!profileReady || cloudUser) return;
     try {
       window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({ name: displayName, language }));
     } catch {
       // The selected language and name remain available for the current session.
     }
-  }, [displayName, language, profileReady]);
+  }, [cloudUser, displayName, language, profileReady]);
 
   useEffect(() => {
     try {
@@ -393,15 +614,13 @@ export default function Home() {
       if (saved) {
         const parsed: unknown = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.every(isRestaurant)) setRestaurants(parsed);
+        else if (Array.isArray(parsed) && parsed.every(isLegacyRestaurant)) setRestaurants(parsed.map(normalizeLegacyRestaurant));
       } else {
         const legacySaved = window.localStorage.getItem(LEGACY_STORAGE_KEY);
         if (legacySaved) {
           const legacyParsed: unknown = JSON.parse(legacySaved);
           if (Array.isArray(legacyParsed) && legacyParsed.every(isLegacyRestaurant)) {
-            setRestaurants(legacyParsed.map((restaurant) => ({
-              ...restaurant,
-              rating: restaurant.rating === undefined ? undefined : Math.max(1, Math.min(6, Math.round(restaurant.rating * 0.6))),
-            })));
+            setRestaurants(legacyParsed.map(normalizeLegacyRatingScale));
           }
         }
       }
@@ -413,13 +632,13 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!storageReady) return;
+    if (!storageReady || cloudUser) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(restaurants));
     } catch {
       // Changes remain available for this session if storage is blocked or full.
     }
-  }, [restaurants, storageReady]);
+  }, [cloudUser, restaurants, storageReady]);
 
   useEffect(() => {
     try {
@@ -436,13 +655,13 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!groupsReady) return;
+    if (!groupsReady || cloudUser) return;
     try {
       window.localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(groups));
     } catch {
       // Group changes remain available for this session if storage is blocked or full.
     }
-  }, [groups, groupsReady]);
+  }, [cloudUser, groups, groupsReady]);
 
   useEffect(() => {
     if (searchMode !== "world" || query.trim().length < 2) {
@@ -457,7 +676,7 @@ export default function Home() {
       setSearchingWorld(true);
       setWorldError("");
       try {
-        const response = await fetch(`/api/restaurants/search?q=${encodeURIComponent(query.trim())}`, { signal: controller.signal });
+        const response = await fetch(`/api/restaurants/search?q=${encodeURIComponent(query.trim())}&lang=${language}`, { signal: controller.signal });
         if (!response.ok) throw new Error(t.searchFailed);
         const data: { results: WorldwideRestaurant[] } = await response.json();
         setWorldResults(data.results);
@@ -488,14 +707,188 @@ export default function Home() {
     });
   }, [activeRestaurants, filter, query]);
 
-  function updateActiveRestaurants(update: (current: Restaurant[]) => Restaurant[]) {
-    if (activeGroupId) {
-      setGroups((current) => current.map((group) => group.id === activeGroupId
-        ? { ...group, restaurants: update(group.restaurants) }
-        : group));
+  function restoreGuestPreview() {
+    setDisplayName("");
+    setNameDraft("");
+    setLanguage("en");
+    try {
+      const savedProfile = window.localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (savedProfile) {
+        const profile: unknown = JSON.parse(savedProfile);
+        if (profile && typeof profile === "object") {
+          const guestName = "name" in profile && typeof profile.name === "string" ? profile.name : "";
+          const guestLanguage = "language" in profile && profile.language === "nb" ? "nb" : "en";
+          setDisplayName(guestName);
+          setNameDraft(guestName);
+          setLanguage(guestLanguage);
+        }
+      }
+      const savedRestaurants = window.localStorage.getItem(STORAGE_KEY);
+      const savedGroups = window.localStorage.getItem(GROUPS_STORAGE_KEY);
+      if (savedRestaurants) {
+        const parsed: unknown = JSON.parse(savedRestaurants);
+        if (Array.isArray(parsed) && parsed.every(isRestaurant)) setRestaurants(parsed);
+        else if (Array.isArray(parsed) && parsed.every(isLegacyRestaurant)) setRestaurants(parsed.map(normalizeLegacyRestaurant));
+      } else {
+        setRestaurants(starterRestaurants);
+      }
+      if (savedGroups) {
+        const parsed: unknown = JSON.parse(savedGroups);
+        if (Array.isArray(parsed) && parsed.every(isDiningGroup)) setGroups(parsed);
+        else if (Array.isArray(parsed) && parsed.every(isLegacyDiningGroup)) setGroups(parsed.map(normalizeLegacyGroup));
+      } else {
+        setGroups([]);
+      }
+    } catch {
+      setRestaurants(starterRestaurants);
+      setGroups([]);
+    }
+    setActiveGroupId(null);
+    setCloudError("");
+  }
+
+  async function submitAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthMessage("");
+    setCloudError("");
+    if (!cloudClient) {
+      setAuthMessage(t.cloudNotConfigured);
       return;
     }
-    setRestaurants(update);
+
+    setCloudBusy(true);
+    try {
+      if (authMode === "signup") {
+        const { data, error } = await cloudClient.auth.signUp({
+          email: authEmail.trim().toLowerCase(),
+          password: authPassword,
+          options: {
+            data: { full_name: displayName || nameDraft.trim(), preferred_language: language },
+            emailRedirectTo: window.location.origin,
+          },
+        });
+        if (error) throw error;
+        if (!data.session) setAuthMessage(t.verificationSent);
+        else setAuthMessage(t.cloudSync);
+      } else {
+        const { error } = await cloudClient.auth.signInWithPassword({
+          email: authEmail.trim().toLowerCase(),
+          password: authPassword,
+        });
+        if (error) throw error;
+        setAuthMessage(t.cloudSync);
+      }
+      setAuthPassword("");
+    } catch {
+      setAuthMessage(t.authError);
+    } finally {
+      setCloudBusy(false);
+    }
+  }
+
+  async function sendPasswordReset() {
+    if (!cloudClient || !authEmail.trim()) {
+      setAuthMessage(t.authError);
+      return;
+    }
+    setCloudBusy(true);
+    try {
+      const { error } = await cloudClient.auth.resetPasswordForEmail(authEmail.trim().toLowerCase(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw error;
+      setAuthMessage(t.resetEmailSent);
+    } catch {
+      setAuthMessage(t.authError);
+    } finally {
+      setCloudBusy(false);
+    }
+  }
+
+  async function signOut() {
+    if (!cloudClient) return;
+    setCloudBusy(true);
+    try {
+      const { error } = await cloudClient.auth.signOut();
+      if (error) throw error;
+    } catch {
+      setCloudError(t.authError);
+      setCloudBusy(false);
+      return;
+    }
+    restoreGuestPreview();
+    setCloudUser(null);
+    setAuthMessage("");
+    setCloudBusy(false);
+  }
+
+  function exportMyData() {
+    const data = {
+      exportedAt: new Date().toISOString(),
+      profile: { name: displayName, email: cloudUser?.email ?? "", language },
+      restaurants,
+      groups,
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "bordet-account-data.json";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function deleteAccount() {
+    if (!cloudClient || !cloudUser || !window.confirm(t.deleteAccountConfirm)) return;
+    setCloudBusy(true);
+    try {
+      const { error } = await cloudClient.rpc("delete_my_account");
+      if (error) throw error;
+    } catch {
+      setCloudError(t.deleteAccountFailed);
+      setCloudBusy(false);
+      return;
+    }
+    try {
+      await cloudClient.auth.signOut();
+    } catch {
+      // The account is already deleted; clear the local session either way.
+    }
+    restoreGuestPreview();
+    setCloudUser(null);
+    setAuthMessage("");
+    setCloudBusy(false);
+  }
+
+  function changeLanguage(nextLanguage: Language) {
+    setLanguage(nextLanguage);
+    if (cloudClient && cloudUser) {
+      void (async () => {
+        try {
+          const { error } = await cloudClient.from("profiles").update({ preferred_language: nextLanguage }).eq("id", cloudUser.id);
+          if (error) setCloudError(t.cloudSyncError);
+        } catch {
+          setCloudError(t.cloudSyncError);
+        }
+      })();
+    }
+  }
+
+  function updateActiveRestaurants(update: (current: Restaurant[]) => Restaurant[]) {
+    const previous = activeGroup?.restaurants ?? restaurants;
+    const next = update(previous);
+    if (activeGroupId) {
+      setGroups((current) => current.map((group) => group.id === activeGroupId
+        ? { ...group, restaurants: next }
+        : group));
+    } else {
+      setRestaurants(next);
+    }
+
+    if (cloudClient && cloudUser) {
+      void persistRestaurantChanges(cloudClient, cloudUser.id, activeGroupId, previous, next)
+        .then(() => setCloudError(""))
+        .catch(() => setCloudError(t.cloudSyncError));
+    }
   }
 
   function addRestaurant(event: FormEvent<HTMLFormElement>) {
@@ -504,7 +897,7 @@ export default function Home() {
     if (!trimmedName) return;
     updateActiveRestaurants((current) => [
       {
-        id: Date.now(),
+        id: createLocalId(),
         name: trimmedName,
         cuisine: cuisine.trim() || t.cuisineMissing,
         neighborhood: neighborhood.trim() || t.neighborhoodMissing,
@@ -529,6 +922,16 @@ export default function Home() {
     const cleanName = nameDraft.trim().slice(0, 40);
     if (cleanName) {
       setDisplayName(cleanName);
+      if (cloudClient && cloudUser) {
+        void (async () => {
+          try {
+            const { error } = await cloudClient.from("profiles").update({ full_name: cleanName, preferred_language: language }).eq("id", cloudUser.id);
+            if (error) setCloudError(t.cloudSyncError);
+          } catch {
+            setCloudError(t.cloudSyncError);
+          }
+        })();
+      }
       setGroups((current) => current.map((group) => ({
         ...group,
         members: group.members.map((member) => member.id === "owner" ? { ...member, name: cleanName } : member),
@@ -543,9 +946,9 @@ export default function Home() {
 
   function saveWorldRestaurant(result: WorldwideRestaurant) {
     updateActiveRestaurants((current) => {
-      if (current.some((restaurant) => restaurant.id === result.id)) return current;
+      if (current.some((restaurant) => restaurant.id === result.id || restaurant.externalPlaceId === result.id)) return current;
       return [{
-        id: result.id,
+        id: createLocalId(),
         name: result.name,
         cuisine: result.cuisine || "Restaurant",
         neighborhood: [result.neighborhood, result.country].filter(Boolean).join(", "),
@@ -553,9 +956,11 @@ export default function Home() {
         status: "Want to try",
         color: "from-amber-100 via-orange-50 to-stone-50",
         symbol: "🍽️",
+        externalPlaceId: result.id,
         address: result.address,
         websiteUrl: result.websiteUrl,
         imageUrl: result.imageUrl,
+        mapUrl: result.openStreetMapUrl,
         openStreetMapUrl: result.openStreetMapUrl,
       }, ...current];
     });
@@ -565,6 +970,37 @@ export default function Home() {
     event.preventDefault();
     const cleanName = groupDraft.trim();
     if (!cleanName || !displayName) return;
+
+    if (cloudClient && cloudUser) {
+      void (async () => {
+        try {
+          const { data, error } = await cloudClient.from("dining_groups").insert({ name: cleanName.slice(0, 60), created_by: cloudUser.id })
+            .select("id, name")
+            .single();
+          if (error || !data) {
+            setCloudError(t.cloudSyncError);
+            return;
+          }
+          const group: DiningGroup = {
+            id: data.id as string,
+            name: data.name as string,
+            members: [{ id: cloudUser.id, name: displayName, email: cloudUser.email, role: "owner" }],
+            restaurants: [],
+          };
+          setGroups((current) => [group, ...current]);
+          setActiveGroupId(group.id);
+          setGroupDraft("");
+          setShowCreateGroup(false);
+          setSearchMode("list");
+          setFilter("Everything");
+          setCloudError("");
+        } catch {
+          setCloudError(t.cloudSyncError);
+        }
+      })();
+      return;
+    }
+
     const newGroup: DiningGroup = {
       id: createLocalId(),
       name: cleanName.slice(0, 60),
@@ -584,11 +1020,45 @@ export default function Home() {
     if (!activeGroup) return;
     const cleanName = friendNameDraft.trim();
     const cleanEmail = friendEmailDraft.trim().toLowerCase();
-    if (!cleanName || !cleanEmail) return;
+    if (!cleanEmail || ((!cloudClient || !cloudUser) && !cleanName)) return;
     if (activeGroup.members.some((member) => member.email.toLowerCase() === cleanEmail)) {
       setFriendError(t.friendAlreadyAdded);
       return;
     }
+
+    if (cloudClient && cloudUser) {
+      let token: string;
+      try {
+        token = createSecureUuid();
+      } catch {
+        setFriendError(t.cloudSyncError);
+        return;
+      }
+      void (async () => {
+        try {
+          const { data, error } = await cloudClient.from("group_invitations").insert({
+            group_id: activeGroup.id,
+            invited_email: cleanEmail,
+            invitation_token: token,
+            invited_by: cloudUser.id,
+          }).select("invitation_token").single();
+          if (error || !data) {
+            setFriendError(t.cloudSyncError);
+            return;
+          }
+          const url = new URL("/invite", window.location.origin);
+          url.searchParams.set("token", String(data.invitation_token));
+          url.searchParams.set("lang", language);
+          setInviteLink(url.toString());
+          setInviteEmail(cleanEmail);
+          setFriendError("");
+        } catch {
+          setFriendError(t.cloudSyncError);
+        }
+      })();
+      return;
+    }
+
     setGroups((current) => current.map((group) => group.id === activeGroup.id
       ? { ...group, members: [...group.members, { id: createLocalId(), name: cleanName.slice(0, 60), email: cleanEmail, role: "member" }] }
       : group));
@@ -600,15 +1070,38 @@ export default function Home() {
 
   function removeFriend(memberId: string) {
     if (!activeGroup) return;
+    if (cloudClient && cloudUser) {
+      void (async () => {
+        try {
+          const { error } = await cloudClient.from("group_members").delete().eq("group_id", activeGroup.id).eq("user_id", memberId);
+          if (error) {
+            setCloudError(t.cloudSyncError);
+            return;
+          }
+          setGroups((current) => current.map((group) => group.id === activeGroup.id
+            ? { ...group, members: group.members.filter((member) => member.id !== memberId) }
+            : group));
+          setSelectedProfile(null);
+        } catch {
+          setCloudError(t.cloudSyncError);
+        }
+      })();
+      return;
+    }
     setGroups((current) => current.map((group) => group.id === activeGroup.id
       ? { ...group, members: group.members.filter((member) => member.id !== memberId) }
       : group));
     setSelectedProfile(null);
   }
 
-  const ratedRestaurants = activeRestaurants.filter((restaurant) => restaurant.status === "Been there" && restaurant.rating !== undefined);
-  const averageRating = ratedRestaurants.length
-    ? (ratedRestaurants.reduce((sum, restaurant) => sum + (restaurant.rating ?? 0), 0) / ratedRestaurants.length).toFixed(1)
+  const ratedRestaurants = activeRestaurants.filter((restaurant) => restaurant.status === "Been there" && (restaurant.ratingAverage !== undefined || restaurant.rating !== undefined));
+  const ratedCount = ratedRestaurants.reduce((sum, restaurant) => sum + (activeGroup ? restaurant.ratingCount ?? Number(restaurant.rating !== undefined) : Number(restaurant.rating !== undefined)), 0);
+  const averageRating = ratedCount
+    ? (ratedRestaurants.reduce((sum, restaurant) => {
+      const count = activeGroup ? restaurant.ratingCount ?? Number(restaurant.rating !== undefined) : Number(restaurant.rating !== undefined);
+      const score = activeGroup ? restaurant.ratingAverage ?? restaurant.rating ?? 0 : restaurant.rating ?? 0;
+      return sum + score * count;
+    }, 0) / ratedCount).toFixed(1)
     : "—";
   const filterLabels: Record<Filter, string> = {
     Everything: t.everything,
@@ -633,18 +1126,39 @@ export default function Home() {
     }
   }
 
-  if (!profileReady) {
-    return <main className="flex min-h-screen items-center justify-center bg-[#f7f5f2] text-sm text-[#6e655f]">{t.appLoading}</main>;
+  const accountPanel = <section aria-label={t.account} className="rounded-xl border border-[#e6e0dc] bg-white p-5">
+    <p className="text-xs font-semibold uppercase tracking-[.12em] text-[#92626b]">{t.account}</p>
+    {cloudUser ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0"><p className="truncate text-sm font-semibold">{cloudUser.email}</p><p className="mt-1 text-xs text-[#6e655f]">{t.cloudSync}</p></div>
+      <div className="flex flex-wrap gap-2"><button type="button" onClick={exportMyData} disabled={cloudBusy} className="h-9 rounded-lg border border-[#e4dfdb] px-3 text-xs font-semibold text-[#70424a] disabled:opacity-60">{t.downloadMyData}</button><button type="button" onClick={signOut} disabled={cloudBusy} className="h-9 rounded-lg border border-[#e4dfdb] px-3 text-xs font-semibold text-[#70424a] disabled:opacity-60">{t.signOut}</button><button type="button" onClick={() => void deleteAccount()} disabled={cloudBusy} className="h-9 rounded-lg border border-[#ead6d3] px-3 text-xs font-semibold text-[#963f47] disabled:opacity-60">{t.deleteAccount}</button></div>
+    </div> : !cloudReady ? <p role="status" className="mt-3 text-sm text-[#6e655f]">{t.appLoading}</p> : isSupabaseConfigured() ? <form onSubmit={submitAccount} className="mt-4 space-y-3">
+      <label className="block text-xs font-medium text-[#554943]">{t.email}<input type="email" required autoComplete="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} className="mt-1.5 h-11 w-full rounded-lg border border-[#e4dfdb] px-3 text-sm outline-none focus:border-[#92626b] focus:ring-2 focus:ring-[#92626b]/15" /></label>
+      <label className="block text-xs font-medium text-[#554943]">{t.password}<input type="password" required minLength={8} autoComplete={authMode === "signup" ? "new-password" : "current-password"} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} className="mt-1.5 h-11 w-full rounded-lg border border-[#e4dfdb] px-3 text-sm outline-none focus:border-[#92626b] focus:ring-2 focus:ring-[#92626b]/15" /></label>
+      <button type="submit" disabled={cloudBusy} className="inline-flex h-10 items-center justify-center rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white disabled:opacity-60">{cloudBusy ? t.appLoading : authMode === "signup" ? t.createAccount : t.signIn}</button>
+      <button type="button" onClick={() => { setAuthMode(authMode === "signup" ? "signin" : "signup"); setAuthMessage(""); }} className="ml-3 min-h-10 text-left text-xs font-medium text-[#70424a] underline underline-offset-4">{authMode === "signup" ? t.switchToLogin : t.switchToSignup}</button>
+      {authMode === "signin" && <button type="button" onClick={() => void sendPasswordReset()} disabled={cloudBusy} className="block min-h-10 text-left text-xs font-medium text-[#70424a] underline underline-offset-4">{t.forgotPassword}</button>}
+    </form> : <div className="mt-3"><p className="text-sm font-medium text-[#43383a]">{t.cloudNotConfigured}</p><p className="mt-2 text-xs leading-5 text-[#6e655f]">{t.cloudSetup}</p></div>}
+    {authMessage && <p role="status" className="mt-3 rounded-lg bg-[#f5f1ee] p-3 text-xs leading-5 text-[#70424a]">{authMessage}</p>}
+    {cloudError && <p role="alert" className="mt-3 rounded-lg bg-[#fcf2f1] p-3 text-xs leading-5 text-[#9a443d]">{cloudError}</p>}
+    <Link href={language === "nb" ? "/privacy?lang=nb" : "/privacy"} className="mt-4 inline-block text-xs font-medium text-[#70424a] underline underline-offset-4">{t.privacyPolicy}</Link>
+  </section>;
+
+  if (!profileReady || !cloudReady || (cloudUser && !cloudSpaceReady)) {
+    return <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#f7f5f2] px-5 text-center text-sm text-[#6e655f]">
+      <p role={cloudError ? "alert" : "status"}>{cloudError || t.appLoading}</p>
+      {cloudUser && !cloudSpaceReady && <div className="flex gap-2"><button type="button" onClick={() => setCloudUser((current) => current ? { ...current } : current)} className="h-10 rounded-lg border border-[#e4dfdb] bg-white px-4 text-xs font-semibold text-[#70424a]">{t.retry}</button><button type="button" onClick={() => void signOut()} className="h-10 rounded-lg bg-[#7a3c47] px-4 text-xs font-semibold text-white">{t.signOut}</button></div>}
+    </main>;
   }
 
   if (!hasEntered) {
     return (
       <main className="app-safe-top min-h-screen bg-[#f7f5f2] px-4 py-4 text-[#2d2927] sm:px-8 sm:py-6">
+        <a href="#main-content" className="skip-link">{t.skipToContent}</a>
         <header className="mx-auto flex h-12 max-w-[1440px] items-center justify-between">
           <a href="#home" className="flex items-center gap-2.5 text-xl font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#7a3c47] text-white"><Utensils size={18} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></a>
-          <LanguagePicker language={language} onChange={setLanguage} />
+          <LanguagePicker language={language} onChange={changeLanguage} />
         </header>
-        <section className="relative mx-auto mt-4 min-h-[calc(100svh-96px)] max-w-[1440px] overflow-hidden rounded-2xl bg-[#d6ccca] sm:mt-5 sm:min-h-[calc(100svh-112px)] sm:rounded-3xl">
+        <section id="main-content" className="relative mx-auto mt-4 min-h-[calc(100svh-96px)] max-w-[1440px] overflow-hidden rounded-2xl bg-[#d6ccca] sm:mt-5 sm:min-h-[calc(100svh-112px)] sm:rounded-3xl">
           <Image src="/bordet-welcome.webp" alt={t.welcomeImageAlt} fill priority sizes="100vw" className="object-cover object-center" />
           <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#2b2022]/40 via-transparent to-[#2b2022]/5" />
           <div className="absolute inset-x-3 bottom-3 sm:inset-x-8 sm:bottom-8 lg:left-12 lg:right-auto lg:bottom-12">
@@ -662,6 +1176,7 @@ export default function Home() {
                   <p className="mt-3 text-xs leading-5 text-[#6e655f]">{t.profileStored}</p>
                 </form>
               ) : <button type="button" onClick={() => setHasEntered(true)} className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-5 text-sm font-semibold text-white transition hover:bg-[#612d36] focus:outline-none focus:ring-4 focus:ring-[#7a3c47]/20">{t.enterBordet}<ArrowRight size={16} /></button>}
+              <Link href={language === "nb" ? "/privacy?lang=nb" : "/privacy"} className="mt-4 inline-block text-xs text-[#70424a] underline underline-offset-4">{t.privacyPolicy}</Link>
             </div>
           </div>
         </section>
@@ -671,6 +1186,7 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-[#f7f5f2] text-[#2d2927]">
+      <a href="#main-content" className="skip-link">{t.skipToContent}</a>
       <div className="mx-auto flex min-h-screen max-w-[1600px]">
         <aside className="hidden w-[264px] shrink-0 flex-col border-r border-[#e6e0dc] bg-white px-5 py-6 lg:flex">
           <a href="#home" className="flex items-center gap-2.5 px-2 text-xl font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#7a3c47] text-white"><Utensils size={18} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></a>
@@ -688,16 +1204,17 @@ export default function Home() {
           </div>
           <div className="mt-auto border-t border-[#f1ece9] pt-4">
             <button type="button" onClick={() => setSelectedProfile({ id: "owner", name: displayName, email: "", role: "owner" })} className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-[#f8f6f3]"><Avatar name={displayName} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{displayName}</span><span className="block text-xs text-[#6e655f]">{t.profile}</span></span><ChevronDown size={15} className="text-[#6e655f]" /></button>
-            <p className="px-2 pt-3 text-[11px] leading-5 text-[#6e655f]">{t.localOnly}</p>
+            <p className="px-2 pt-3 text-[11px] leading-5 text-[#6e655f]">{cloudUser ? t.cloudSync : t.localOnly}</p>
           </div>
         </aside>
 
         <section id="home" className="app-safe-top app-safe-bottom min-w-0 flex-1 px-5 pb-12 sm:px-8 lg:px-12">
-          <header className="flex items-center justify-between border-b border-[#e6e0dc] py-4 lg:py-5">
+          <header id="main-content" className="flex items-center justify-between border-b border-[#e6e0dc] py-4 lg:py-5">
             <a href="#home" className="flex items-center gap-2 text-lg font-semibold tracking-tight lg:hidden"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#7a3c47] text-white"><Utensils size={16} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></a>
             <p className="hidden text-xs text-[#6e655f] lg:block">{t.yourSpace} <span className="px-1.5">/</span> <span className="font-medium text-[#4b3f40]">{activeGroup?.name ?? t.myRestaurants}</span></p>
-            <div className="flex items-center gap-3"><LanguagePicker language={language} onChange={setLanguage} /><button type="button" onClick={() => setSelectedProfile({ id: "owner", name: displayName, email: "", role: "owner" })} aria-label={t.profile} className="rounded-full ring-2 ring-transparent transition hover:ring-[#f0e4e5]"><Avatar name={displayName} /></button></div>
+            <div className="flex items-center gap-3"><LanguagePicker language={language} onChange={changeLanguage} /><button type="button" onClick={() => setShowAccountDialog(true)} className="hidden h-9 max-w-52 items-center gap-2 truncate rounded-lg border border-[#e4dfdb] bg-white px-3 text-xs font-medium text-[#70424a] lg:inline-flex"><CircleUserRound size={15} />{cloudUser?.email || t.account}</button><button type="button" onClick={() => setSelectedProfile({ id: "owner", name: displayName, email: cloudUser?.email ?? "", role: "owner" })} aria-label={t.profile} className="rounded-full ring-2 ring-transparent transition hover:ring-[#f0e4e5]"><Avatar name={displayName} /></button></div>
           </header>
+          {cloudError && <p role="alert" className="mx-auto mt-3 max-w-[1120px] rounded-lg bg-[#fcf2f1] p-3 text-xs leading-5 text-[#9a443d]">{cloudError}</p>}
 
           <div className={`mx-auto max-w-[1120px] ${mobileTab === "groups" || mobileTab === "profile" ? "hidden lg:block" : "app-view-enter"}`}>
             <div className="mt-7 flex flex-wrap items-end justify-between gap-4 border-b border-[#e6e0dc] pb-6 sm:mt-10">
@@ -706,7 +1223,7 @@ export default function Home() {
             </div>
 
             {activeGroup && <>
-              <div className="mt-5 rounded-lg border border-[#e8dddd] bg-[#fcf9f8] p-4 sm:flex sm:items-center sm:justify-between sm:gap-5"><div><p className="text-sm font-medium text-[#46383a]">{t.members} · {activeGroup.members.length}</p><p className="mt-1 text-xs leading-5 text-[#6e655f]">{t.groupPreviewNote}</p></div><div className="mt-3 flex items-center gap-2 sm:mt-0">{activeGroup.members.slice(0, 5).map((member) => <button key={member.id} type="button" onClick={() => setSelectedProfile(member)} title={member.name} aria-label={`${t.profile}: ${member.name}`} className="rounded-full ring-2 ring-white"><Avatar name={member.name} small /></button>)}<button type="button" onClick={() => { setFriendError(""); setShowAddFriend(true); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-[#c3aeb0] bg-white text-[#92626b] hover:bg-[#f3e9e9]" aria-label={t.addFriend}><Plus size={15} /></button></div></div>
+              <div className="mt-5 rounded-lg border border-[#e8dddd] bg-[#fcf9f8] p-4 sm:flex sm:items-center sm:justify-between sm:gap-5"><div><p className="text-sm font-medium text-[#46383a]">{t.members} · {activeGroup.members.length}</p><p className="mt-1 text-xs leading-5 text-[#6e655f]">{cloudUser ? t.groupCloudNote : t.groupPreviewNote}</p></div><div className="mt-3 flex items-center gap-2 sm:mt-0">{activeGroup.members.slice(0, 5).map((member) => <button key={member.id} type="button" onClick={() => setSelectedProfile(member)} title={member.name} aria-label={`${t.profile}: ${member.name}`} className="rounded-full ring-2 ring-white"><Avatar name={member.name} small /></button>)}<button type="button" onClick={() => { setFriendError(""); setInviteLink(""); setInviteCopied(false); setShowAddFriend(true); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-[#c3aeb0] bg-white text-[#92626b] hover:bg-[#f3e9e9]" aria-label={t.addFriend}><Plus size={15} /></button></div></div>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-[#e6e0dc] bg-white p-4"><p className="text-[11px] font-semibold uppercase tracking-[.1em] text-[#6e655f]">{t.members}</p><div className="mt-3 flex flex-wrap gap-2">{activeGroup.members.map((member) => <button key={member.id} type="button" onClick={() => setSelectedProfile(member)} className="flex items-center gap-2 rounded-full border border-[#ebe5e2] bg-[#fbf8f6] py-1 pl-1 pr-3 text-xs font-medium text-[#554943] hover:bg-[#f6eeed]"><Avatar name={member.name} small />{member.name}{member.role === "owner" && <Crown size={12} aria-hidden="true" className="text-[#a0803a]" />}</button>)}</div></div>
                 <div className="rounded-lg border border-[#e6e0dc] bg-white p-4"><p className="text-[11px] font-semibold uppercase tracking-[.1em] text-[#6e655f]">{t.sharedList}</p><p className="mt-2 text-2xl font-semibold tracking-tight">{activeGroup.restaurants.length}<span className="ml-2 text-sm font-normal text-[#6e655f]">{t.places}</span></p></div>
@@ -716,7 +1233,7 @@ export default function Home() {
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
               <StatCard label={t.onList} value={activeRestaurants.length} suffix={t.places} />
               <StatCard label={activeGroup ? t.members : t.stillToExplore} value={activeGroup ? activeGroup.members.length : activeRestaurants.filter((item) => item.status === "Want to try").length} suffix={activeGroup ? t.members.toLowerCase() : t.savedForLater} />
-              <div id="up-next" className="rounded-lg border border-[#e6e0dc] bg-white p-4"><p className="text-xs font-medium text-[#6e655f]">{t.yourAverage}</p><p className="mt-2 flex items-center gap-1.5 text-2xl font-semibold tracking-tight"><Star className="fill-[#bf9850] text-[#bf9850]" size={18} />{averageRating}<span className="ml-1 text-xs font-normal text-[#6e655f]">{t.fromRatings.replace("{count}", String(ratedRestaurants.length))}</span></p></div>
+              <div id="up-next" className="rounded-lg border border-[#e6e0dc] bg-white p-4"><p className="text-xs font-medium text-[#6e655f]">{activeGroup ? t.groupAverage : t.yourAverage}</p><p className="mt-2 flex items-center gap-1.5 text-2xl font-semibold tracking-tight"><Star className="fill-[#bf9850] text-[#bf9850]" size={18} />{averageRating}<span className="ml-1 text-xs font-normal text-[#6e655f]">{t.fromRatings.replace("{count}", String(ratedCount))}</span></p></div>
             </div>
 
             <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e0dc] pb-4">
@@ -733,7 +1250,7 @@ export default function Home() {
             </div>
 
             {showForm && <form onSubmit={addRestaurant} className="mt-4 rounded-lg border border-[#e4dfdb] bg-white p-4 sm:p-5">
-              <div className="mb-4 flex items-center justify-between"><div><p className="text-sm font-semibold">{activeGroup ? t.saveToGroup : t.addToYourList}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup ? t.groupPreviewNote : t.savedBrowserNotShared}</p></div><button type="button" onClick={() => setShowForm(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div>
+              <div className="mb-4 flex items-center justify-between"><div><p className="text-sm font-semibold">{activeGroup ? t.saveToGroup : t.addToYourList}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup && cloudUser ? t.groupCloudNote : activeGroup ? t.groupPreviewNote : t.savedBrowserNotShared}</p></div><button type="button" onClick={() => setShowForm(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div>
               <div className="grid gap-3 sm:grid-cols-2"><input autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.whyGo} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white hover:bg-[#612d36] sm:col-span-2"><Check size={16} />{t.savePlace}</button></div>
             </form>}
 
@@ -742,11 +1259,11 @@ export default function Home() {
                 {restaurant.imageUrl && <div className="-mx-4 -mt-4 mb-4 overflow-hidden rounded-t-lg"><RestaurantPhoto imageUrl={restaurant.imageUrl} name={restaurant.name} missingLabel={t.photoUnavailable} /></div>}
                 <div className="flex items-center justify-between gap-3"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-[#edf0f3] text-[#5b6577]" : "bg-[#f4eee5] text-[#725827]"}`}>{restaurant.status === "Been there" ? t.beenThere : t.wantToTry}</span>{restaurant.rating && <span className="flex items-center gap-1 text-xs font-semibold text-[#4c4440]"><Star size={13} className="fill-[#bf9850] text-[#bf9850]" />{restaurant.rating}/6</span>}</div>
                 <h2 className="mt-4 truncate text-[17px] font-semibold tracking-[-.02em]">{restaurant.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{restaurant.cuisine}</p>
-                <p className="mt-4 flex items-start gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#92626b]" />{restaurant.address && safeExternalHref(restaurant.openStreetMapUrl) ? <a href={safeExternalHref(restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="underline decoration-[#d1c8c4] underline-offset-4">{restaurant.address}</a> : restaurant.address || restaurant.neighborhood}</p>
-                <div className="mt-2 flex items-center gap-3">{safeExternalHref(restaurant.openStreetMapUrl) && <a href={safeExternalHref(restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}{safeExternalHref(restaurant.websiteUrl) && <a href={safeExternalHref(restaurant.websiteUrl)} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4"><ExternalLink size={13} />{t.website}</a>}</div>
+                <p className="mt-4 flex items-start gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#92626b]" />{restaurant.address && safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl) ? <a href={safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="underline decoration-[#d1c8c4] underline-offset-4">{restaurant.address}</a> : restaurant.address || restaurant.neighborhood}</p>
+                <div className="mt-2 flex items-center gap-3">{safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl) && <a href={safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}{safeExternalHref(restaurant.websiteUrl) && <a href={safeExternalHref(restaurant.websiteUrl)} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4"><ExternalLink size={13} />{t.website}</a>}</div>
                 <p className="mt-3 min-h-8 border-t border-[#f1ece9] pt-3 text-xs leading-5 text-[#6e655f]">{restaurant.note}</p>
                 <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#f1ece9] pt-3">
-                  {restaurant.status === "Want to try" ? <button type="button" onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Been there", rating: current.rating ?? 5 }))} className="rounded-md bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] hover:bg-[#ede1e2]">{t.markVisited}</button> : <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-[#6e655f]">{t.yourRating}<input aria-label={`${t.yourRating}: ${restaurant.name}`} type="range" min="1" max="6" step="1" value={restaurant.rating ?? 5} onChange={(event) => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: Number(event.target.value) }))} className="min-w-0 flex-1 accent-[#7a3c47]" /><span className="w-7 text-right font-semibold text-[#43383a]">{restaurant.rating ?? 5}/6</span></label>}
+                  {restaurant.status === "Want to try" ? <button type="button" onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Been there" }))} className="rounded-md bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] hover:bg-[#ede1e2]">{t.markVisited}</button> : <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-[#6e655f]">{t.yourRating}<input aria-label={`${t.yourRating}: ${restaurant.name}`} type="range" min="1" max="6" step="1" value={restaurant.rating ?? 5} onChange={(event) => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: Number(event.target.value) }))} className="min-w-0 flex-1 accent-[#7a3c47]" /><span className="w-7 text-right font-semibold text-[#43383a]">{restaurant.rating ?? 5}/6</span></label>}
                   {restaurant.status === "Been there" && <button type="button" aria-label={`${t.moveBack}: ${restaurant.name}`} title={t.moveBack} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Want to try", rating: undefined }))} className="rounded-md px-2 py-2 text-[11px] text-[#6e655f] hover:bg-[#f5f0ed]">{t.undo}</button>}
                   <button type="button" aria-label={`${t.remove} ${restaurant.name}`} title={t.remove} onClick={() => updateActiveRestaurants((current) => current.filter((item) => item.id !== restaurant.id))} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f7eded] hover:text-[#963f47]"><X size={14} /></button>
                 </div>
@@ -758,7 +1275,7 @@ export default function Home() {
             {searchMode === "world" && query.trim().length < 2 && <p className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white py-12 text-center text-sm text-[#6e655f]">{t.enterSearch}</p>}
             {searchMode === "world" && query.trim().length >= 2 && !searchingWorld && !worldError && worldResults.length === 0 && <p className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white py-12 text-center text-sm text-[#6e655f]">{t.noWorldResults}</p>}
             {searchMode === "world" && worldResults.map((result) => {
-              const saved = activeRestaurants.some((restaurant) => restaurant.id === result.id);
+              const saved = activeRestaurants.some((restaurant) => restaurant.id === result.id || restaurant.externalPlaceId === result.id);
               const address = [result.address || result.neighborhood, result.country].filter(Boolean).join(", ");
               const mapUrl = safeExternalHref(result.openStreetMapUrl);
               const websiteUrl = safeExternalHref(result.websiteUrl);
@@ -784,10 +1301,11 @@ export default function Home() {
           <div className={mobileTab === "profile" ? "app-view-enter lg:hidden" : "hidden lg:hidden"}>
             <div className="mx-auto max-w-[720px] pt-7">
               <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{t.yourSpace}</p><h1 className="mt-2 text-3xl font-semibold tracking-[-.035em]">{t.navProfile}</h1>
-              <div className="mt-5 flex items-center gap-4 rounded-xl border border-[#e6e0dc] bg-white p-5"><Avatar name={displayName} /><div><p className="font-semibold">{displayName}</p><p className="mt-1 text-xs text-[#6e655f]">{t.profileStored}</p></div></div>
+              <div className="mt-5 flex items-center gap-4 rounded-xl border border-[#e6e0dc] bg-white p-5"><Avatar name={displayName} /><div><p className="font-semibold">{displayName}</p><p className="mt-1 text-xs text-[#6e655f]">{cloudUser ? t.cloudSync : t.profileStored}</p></div></div>
               <form onSubmit={saveProfile} className="mt-4 rounded-xl border border-[#e6e0dc] bg-white p-5"><label htmlFor="mobile-profile-name" className="block text-sm font-medium">{t.yourName}</label><input id="mobile-profile-name" required pattern=".*\S.*" maxLength={40} autoComplete="given-name" value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-[#e4dfdb] px-3 text-sm outline-none focus:border-[#92626b]" /><button type="submit" className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white"><Check size={15} />{t.saveProfile}</button></form>
+              <div className="mt-4">{accountPanel}</div>
               <div className="mt-4 grid grid-cols-2 gap-3"><StatCard label={t.onList} value={restaurants.length} suffix={t.places} /><StatCard label={t.yourGroups} value={groups.length} suffix={t.yourGroups.toLowerCase()} /></div>
-              <p className="mt-4 rounded-lg bg-[#f3e9e9] p-4 text-xs leading-5 text-[#70424a]">{t.localOnly}</p>
+              {!cloudUser && <p className="mt-4 rounded-lg bg-[#f3e9e9] p-4 text-xs leading-5 text-[#70424a]">{t.localOnly}</p>}
             </div>
           </div>
         </section>
@@ -797,17 +1315,58 @@ export default function Home() {
         <div className="mx-auto grid min-h-14 max-w-[640px] grid-cols-4 px-2 pt-1.5">{mobileNavigation.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={mobileTab === id ? "page" : undefined} onClick={() => navigateMobile(id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium transition-transform duration-150 active:scale-95 ${mobileTab === id ? "text-[#7a3c47]" : "text-[#706763] hover:text-[#43383a]"}`}><Icon size={19} strokeWidth={mobileTab === id ? 2.2 : 1.8} /><span>{label}</span></button>)}</div>
       </nav>
 
+      {showAccountDialog && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4">
+        <div role="dialog" aria-modal="true" aria-labelledby="account-dialog-title" className="w-full max-w-md rounded-xl border border-[#e6e0dc] bg-white p-5 shadow-xl">
+          <div className="mb-4 flex items-center justify-between"><h2 id="account-dialog-title" className="text-lg font-semibold">{t.account}</h2><button type="button" onClick={() => setShowAccountDialog(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div>
+          {accountPanel}
+        </div>
+      </div>}
+
       {showCreateGroup && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4"><form role="dialog" aria-modal="true" aria-labelledby="create-group-title" onSubmit={createGroup} className="w-full max-w-md rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{t.yourGroups}</p><h2 id="create-group-title" className="mt-2 text-xl font-semibold">{t.createGroupTitle}</h2><p className="mt-2 text-sm leading-6 text-[#6e655f]">{t.createGroupIntro}</p></div><button type="button" onClick={() => setShowCreateGroup(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div><label htmlFor="group-name" className="mt-6 block text-sm font-medium">{t.groupName}</label><input id="group-name" autoFocus required maxLength={60} value={groupDraft} onChange={(event) => setGroupDraft(event.target.value)} placeholder={t.groupNamePlaceholder} className="mt-2 h-11 w-full rounded-lg border border-[#e4dfdb] px-3 text-sm outline-none focus:border-[#92626b]" /><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setShowCreateGroup(false)} className="rounded-lg border border-[#e4dfdb] px-4 py-2.5 text-sm font-medium text-[#5f5652]">{t.cancel}</button><button type="submit" className="rounded-lg bg-[#7a3c47] px-4 py-2.5 text-sm font-semibold text-white">{t.create}</button></div></form></div>}
 
-      {showAddFriend && activeGroup && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4"><form role="dialog" aria-modal="true" aria-labelledby="add-friend-title" onSubmit={addFriend} className="w-full max-w-md rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{activeGroup.name}</p><h2 id="add-friend-title" className="mt-2 text-xl font-semibold">{t.addFriend}</h2><p className="mt-2 text-sm leading-6 text-[#6e655f]">{t.groupPreviewNote}</p></div><button type="button" onClick={() => setShowAddFriend(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div><label htmlFor="friend-name" className="mt-5 block text-sm font-medium">{t.friendName}</label><input id="friend-name" autoFocus required maxLength={60} value={friendNameDraft} onChange={(event) => setFriendNameDraft(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-[#e4dfdb] px-3 text-sm outline-none focus:border-[#92626b]" /><label htmlFor="friend-email" className="mt-4 block text-sm font-medium">{t.friendEmail}</label><div className="mt-2 flex h-11 items-center gap-2 rounded-lg border border-[#e4dfdb] px-3 focus-within:border-[#92626b]"><Mail size={15} className="text-[#6e655f]" /><input id="friend-email" type="email" required value={friendEmailDraft} onChange={(event) => setFriendEmailDraft(event.target.value)} className="w-full text-sm outline-none" /></div>{friendError && <p role="alert" className="mt-2 text-xs text-[#9a443d]">{friendError}</p>}<div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setShowAddFriend(false)} className="rounded-lg border border-[#e4dfdb] px-4 py-2.5 text-sm font-medium text-[#5f5652]">{t.cancel}</button><button type="submit" className="rounded-lg bg-[#7a3c47] px-4 py-2.5 text-sm font-semibold text-white">{t.inviteToGroup}</button></div></form></div>}
+      {showAddFriend && activeGroup && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4">
+        <form role="dialog" aria-modal="true" aria-labelledby="add-friend-title" onSubmit={addFriend} className="w-full max-w-md rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl">
+          <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{activeGroup.name}</p><h2 id="add-friend-title" className="mt-2 text-xl font-semibold">{t.addFriend}</h2><p className="mt-2 text-sm leading-6 text-[#6e655f]">{cloudUser ? t.groupCloudNote : t.groupPreviewNote}</p></div><button type="button" onClick={() => setShowAddFriend(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div>
+          {inviteLink ? <div className="mt-5 rounded-lg bg-[#f5f1ee] p-4">
+            <p className="text-sm font-medium text-[#43383a]">{t.inviteReady.replace("{email}", inviteEmail)}</p>
+            <input aria-label={t.copyInvitation} readOnly value={inviteLink} className="mt-3 h-10 w-full rounded-lg border border-[#e4dfdb] bg-white px-3 text-xs" />
+            <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => { void (async () => { try { await navigator.clipboard.writeText(inviteLink); setInviteCopied(true); } catch { setFriendError(t.cloudSyncError); } })(); }} className="h-10 rounded-lg border border-[#d8c8c6] bg-white px-3 text-xs font-semibold text-[#70424a]">{inviteCopied ? t.inviteCopied : t.copyInvitation}</button><a href={`mailto:${encodeURIComponent(inviteEmail)}?subject=${encodeURIComponent(t.invitationEmailSubject)}&body=${encodeURIComponent(t.invitationEmailBody(activeGroup.name, inviteLink))}`} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-3 text-xs font-semibold text-white"><Mail size={14} />{t.sendInvitationEmail}</a></div>
+          </div> : <>
+            {!cloudUser && <><label htmlFor="friend-name" className="mt-5 block text-sm font-medium">{t.friendName}</label><input id="friend-name" autoFocus required maxLength={60} value={friendNameDraft} onChange={(event) => setFriendNameDraft(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-[#e4dfdb] px-3 text-sm outline-none focus:border-[#92626b]" /></>}
+            <label htmlFor="friend-email" className="mt-4 block text-sm font-medium">{t.friendEmail}</label><div className="mt-2 flex h-11 items-center gap-2 rounded-lg border border-[#e4dfdb] px-3 focus-within:border-[#92626b]"><Mail size={15} className="text-[#6e655f]" /><input id="friend-email" type="email" required value={friendEmailDraft} onChange={(event) => setFriendEmailDraft(event.target.value)} className="w-full text-sm outline-none" /></div>
+            {friendError && <p role="alert" className="mt-2 text-xs text-[#9a443d]">{friendError}</p>}
+            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setShowAddFriend(false)} className="rounded-lg border border-[#e4dfdb] px-4 py-2.5 text-sm font-medium text-[#5f5652]">{t.cancel}</button><button type="submit" className="rounded-lg bg-[#7a3c47] px-4 py-2.5 text-sm font-semibold text-white">{cloudUser ? t.sendGroupInvitation : t.inviteToGroup}</button></div>
+          </>}
+        </form>
+      </div>}
 
-      {selectedProfile && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4"><div role="dialog" aria-modal="true" aria-labelledby="member-profile-title" className="w-full max-w-sm rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl"><div className="flex items-start justify-between"><div className="flex items-center gap-3"><Avatar name={selectedProfile.name} /><div><h2 id="member-profile-title" className="font-semibold">{selectedProfile.name}</h2><p className="mt-0.5 text-xs text-[#6e655f]">{selectedProfile.email || t.profile}</p></div></div><button type="button" onClick={() => setSelectedProfile(null)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div><div className="mt-5 rounded-lg bg-[#f5f1ee] p-4"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#6e655f]">{t.profilePreview}</p><p className="mt-2 text-sm font-medium text-[#43383a]">{selectedProfile.role === "owner" ? t.owner : t.member}</p>{activeGroup && <p className="mt-1 text-xs text-[#6e655f]">{activeGroup.name} · {activeGroup.restaurants.length} {t.addedPlaces.toLowerCase()}</p>}{selectedProfile.email && <p className="mt-3 break-all text-xs text-[#6e655f]">{selectedProfile.email}</p>}</div><p className="mt-4 text-xs leading-5 text-[#6e655f]">{t.memberPending}</p>{selectedProfile.role === "member" && activeGroup && <button type="button" onClick={() => removeFriend(selectedProfile.id)} className="mt-4 rounded-md border border-[#ead6d3] px-3 py-2 text-xs font-medium text-[#964850] hover:bg-[#fcf5f4]">{t.removeMember}</button>}</div></div>}
+      {selectedProfile && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4"><div role="dialog" aria-modal="true" aria-labelledby="member-profile-title" className="w-full max-w-sm rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl"><div className="flex items-start justify-between"><div className="flex items-center gap-3"><Avatar name={selectedProfile.name} /><div><h2 id="member-profile-title" className="font-semibold">{selectedProfile.name}</h2><p className="mt-0.5 text-xs text-[#6e655f]">{selectedProfile.email || t.profile}</p></div></div><button type="button" onClick={() => setSelectedProfile(null)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div><div className="mt-5 rounded-lg bg-[#f5f1ee] p-4"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#6e655f]">{t.profilePreview}</p><p className="mt-2 text-sm font-medium text-[#43383a]">{selectedProfile.role === "owner" ? t.owner : t.member}</p>{activeGroup && <p className="mt-1 text-xs text-[#6e655f]">{activeGroup.name} · {activeGroup.restaurants.length} {t.addedPlaces.toLowerCase()}</p>}{selectedProfile.email && <p className="mt-3 break-all text-xs text-[#6e655f]">{selectedProfile.email}</p>}</div><p className="mt-4 text-xs leading-5 text-[#6e655f]">{cloudUser ? t.groupCloudNote : t.memberPending}</p>{selectedProfile.role === "member" && activeGroup && (!cloudUser || activeGroup.members.some((member) => member.id === cloudUser.id && member.role === "owner")) && <button type="button" onClick={() => removeFriend(selectedProfile.id)} className="mt-4 rounded-md border border-[#ead6d3] px-3 py-2 text-xs font-medium text-[#964850] hover:bg-[#fcf5f4]">{t.removeMember}</button>}</div></div>}
     </main>
   );
 }
 
 function createLocalId() {
-  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    return createSecureUuid();
+  } catch {
+    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
+function createSecureUuid() {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
+  if (!cryptoApi?.getRandomValues) throw new Error("Secure random values are not available");
+  const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function toCloudUser(user: User): CloudUser {
+  const fullName = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "";
+  return { id: user.id, email: user.email ?? "", fullName };
 }
 
 function getInitials(name: string) {
@@ -856,7 +1415,7 @@ function RestaurantPhoto({ imageUrl, name, missingLabel }: { imageUrl?: string; 
 function isRestaurant(value: unknown): value is Restaurant {
   if (!value || typeof value !== "object") return false;
   const restaurant = value as Partial<Restaurant>;
-  return (typeof restaurant.id === "number" || typeof restaurant.id === "string") &&
+  return typeof restaurant.id === "string" &&
     typeof restaurant.name === "string" &&
     typeof restaurant.cuisine === "string" &&
     typeof restaurant.neighborhood === "string" &&
@@ -868,6 +1427,8 @@ function isRestaurant(value: unknown): value is Restaurant {
     (restaurant.address === undefined || typeof restaurant.address === "string") &&
     (restaurant.websiteUrl === undefined || typeof restaurant.websiteUrl === "string") &&
     (restaurant.imageUrl === undefined || typeof restaurant.imageUrl === "string") &&
+    (restaurant.mapUrl === undefined || typeof restaurant.mapUrl === "string") &&
+    (restaurant.externalPlaceId === undefined || typeof restaurant.externalPlaceId === "string") &&
     (restaurant.openStreetMapUrl === undefined || typeof restaurant.openStreetMapUrl === "string");
 }
 
@@ -879,9 +1440,9 @@ function isDiningGroup(value: unknown): value is DiningGroup {
     Array.isArray(group.restaurants) && group.restaurants.every(isRestaurant);
 }
 
-function isLegacyRestaurant(value: unknown): value is Restaurant {
+function isLegacyRestaurant(value: unknown): value is LegacyRestaurant {
   if (!value || typeof value !== "object") return false;
-  const restaurant = value as Partial<Restaurant>;
+  const restaurant = value as Partial<LegacyRestaurant>;
   return (typeof restaurant.id === "number" || typeof restaurant.id === "string") &&
     typeof restaurant.name === "string" &&
     typeof restaurant.cuisine === "string" &&
@@ -891,6 +1452,26 @@ function isLegacyRestaurant(value: unknown): value is Restaurant {
     (restaurant.rating === undefined || (typeof restaurant.rating === "number" && restaurant.rating >= 1 && restaurant.rating <= 10)) &&
     typeof restaurant.color === "string" &&
     typeof restaurant.symbol === "string";
+}
+
+function isLegacyDiningGroup(value: unknown): value is Omit<DiningGroup, "restaurants"> & { restaurants: LegacyRestaurant[] } {
+  if (!value || typeof value !== "object") return false;
+  const group = value as Partial<DiningGroup>;
+  return typeof group.id === "string" && typeof group.name === "string" &&
+    Array.isArray(group.members) && group.members.every((member) => member && typeof member.id === "string" && typeof member.name === "string" && typeof member.email === "string" && (member.role === "owner" || member.role === "member")) &&
+    Array.isArray(group.restaurants) && group.restaurants.every(isLegacyRestaurant);
+}
+
+function normalizeLegacyRestaurant(restaurant: LegacyRestaurant): Restaurant {
+  return { ...restaurant, id: String(restaurant.id), rating: restaurant.rating === undefined ? undefined : Math.min(6, restaurant.rating) };
+}
+
+function normalizeLegacyRatingScale(restaurant: LegacyRestaurant): Restaurant {
+  return { ...restaurant, id: String(restaurant.id), rating: restaurant.rating === undefined ? undefined : Math.max(1, Math.min(6, Math.round(restaurant.rating * 0.6))) };
+}
+
+function normalizeLegacyGroup(group: Omit<DiningGroup, "restaurants"> & { restaurants: LegacyRestaurant[] }): DiningGroup {
+  return { ...group, restaurants: group.restaurants.map(normalizeLegacyRestaurant) };
 }
 
 function LanguagePicker({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {

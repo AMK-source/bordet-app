@@ -60,12 +60,13 @@ export async function GET(request: NextRequest) {
   const url = new URL("https://photon.komoot.io/api/");
   url.searchParams.set("q", query);
   url.searchParams.set("limit", "15");
-  url.searchParams.set("lang", "en");
+  url.searchParams.set("lang", request.nextUrl.searchParams.get("lang") === "nb" ? "nb" : "en");
   url.searchParams.set("osm_tag", "amenity:restaurant");
 
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": PHOTON_USER_AGENT },
+      signal: AbortSignal.timeout(5500),
       next: { revalidate: 900 },
     });
     if (!response.ok) {
