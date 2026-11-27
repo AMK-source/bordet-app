@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  CircleUserRound,
   Crown,
   Mail,
   MapPin,
@@ -13,6 +14,7 @@ import {
   Search,
   Star,
   Utensils,
+  UsersRound,
   X,
 } from "lucide-react";
 
@@ -66,6 +68,7 @@ const starterRestaurants: Restaurant[] = [
 const filters = ["Everything", "Want to try", "Been there"] as const;
 type Filter = (typeof filters)[number];
 type Language = "en" | "nb";
+type MobileTab = "list" | "groups" | "search" | "profile";
 
 const PROFILE_STORAGE_KEY = "bordet:profile:v1";
 const GROUPS_STORAGE_KEY = "bordet:groups:v1";
@@ -76,9 +79,9 @@ const messages = {
     language: "Language",
     english: "English",
     norwegian: "Norsk",
-    welcomeTitle: "Welcome to Bordet",
+    welcomeTitle: "Wine & Dine",
     welcomeIntro: "A good table starts with a good list. What should we call you?",
-    welcomeLandingTitle: "Welcome to Bordet",
+    welcomeLandingTitle: "Wine & Dine",
     welcomeLead: "Your next great meal starts here.",
     welcomeBack: (name: string) => `Good to have you back, ${name}.`,
     welcomeImageAlt: "A seaside restaurant terrace overlooking the Amalfi coast",
@@ -166,6 +169,12 @@ const messages = {
     memberPending: "Added in this preview",
     groupPreviewNote: "Preview mode: groups, member profiles, and restaurant lists are saved only in this browser. Friend invitations and live sharing need account setup.",
     profile: "Profile",
+    navList: "List",
+    navGroups: "Groups",
+    navSearch: "Search",
+    navProfile: "Profile",
+    openGroup: "Open group",
+    saveProfile: "Save profile",
     owner: "Owner",
     member: "Member",
     addedPlaces: "Places in this group",
@@ -275,6 +284,12 @@ const messages = {
     memberPending: "Lagt til i forhåndsvisningen",
     groupPreviewNote: "Forhåndsvisning: grupper, medlemsprofiler og restaurantlister lagres bare i denne nettleseren. Kontoer må settes opp for å invitere venner og dele live.",
     profile: "Profil",
+    navList: "Liste",
+    navGroups: "Grupper",
+    navSearch: "Søk",
+    navProfile: "Profil",
+    openGroup: "Åpne gruppe",
+    saveProfile: "Lagre profil",
     owner: "Eier",
     member: "Medlem",
     addedPlaces: "Steder i gruppen",
@@ -297,6 +312,7 @@ export default function Home() {
   const [nameDraft, setNameDraft] = useState("");
   const [profileReady, setProfileReady] = useState(false);
   const [hasEntered, setHasEntered] = useState(false);
+  const [mobileTab, setMobileTab] = useState<MobileTab>("list");
   const [restaurants, setRestaurants] = useState(starterRestaurants);
   const [storageReady, setStorageReady] = useState(false);
   const [groups, setGroups] = useState<DiningGroup[]>([]);
@@ -499,6 +515,10 @@ export default function Home() {
     const cleanName = nameDraft.trim().slice(0, 40);
     if (cleanName) {
       setDisplayName(cleanName);
+      setGroups((current) => current.map((group) => ({
+        ...group,
+        members: group.members.map((member) => member.id === "owner" ? { ...member, name: cleanName } : member),
+      })));
       setHasEntered(true);
     }
   }
@@ -577,6 +597,23 @@ export default function Home() {
     "Want to try": t.wantToTry,
     "Been there": t.beenThere,
   };
+  const mobileNavigation = [
+    { id: "list" as const, label: t.navList, Icon: Utensils },
+    { id: "groups" as const, label: t.navGroups, Icon: UsersRound },
+    { id: "search" as const, label: t.navSearch, Icon: Search },
+    { id: "profile" as const, label: t.navProfile, Icon: CircleUserRound },
+  ];
+
+  function navigateMobile(tab: MobileTab) {
+    setMobileTab(tab);
+    if (tab === "search") {
+      setSearchMode("world");
+      setQuery("");
+    } else if (tab === "list") {
+      setSearchMode("list");
+      setQuery("");
+    }
+  }
 
   if (!profileReady) {
     return <main className="flex min-h-screen items-center justify-center bg-[#f7f5f2] text-sm text-[#6e655f]">{t.appLoading}</main>;
@@ -584,7 +621,7 @@ export default function Home() {
 
   if (!hasEntered) {
     return (
-      <main className="min-h-screen bg-[#f7f5f2] px-4 py-4 text-[#2d2927] sm:px-8 sm:py-6">
+      <main className="app-safe-top min-h-screen bg-[#f7f5f2] px-4 py-4 text-[#2d2927] sm:px-8 sm:py-6">
         <header className="mx-auto flex h-12 max-w-[1440px] items-center justify-between">
           <a href="#home" className="flex items-center gap-2.5 text-xl font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#7a3c47] text-white"><Utensils size={18} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></a>
           <LanguagePicker language={language} onChange={setLanguage} />
@@ -637,23 +674,17 @@ export default function Home() {
           </div>
         </aside>
 
-        <section id="home" className="min-w-0 flex-1 px-5 pb-12 sm:px-8 lg:px-12">
+        <section id="home" className="app-safe-top app-safe-bottom min-w-0 flex-1 px-5 pb-12 sm:px-8 lg:px-12">
           <header className="flex items-center justify-between border-b border-[#e6e0dc] py-4 lg:py-5">
             <a href="#home" className="flex items-center gap-2 text-lg font-semibold tracking-tight lg:hidden"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#7a3c47] text-white"><Utensils size={16} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></a>
             <p className="hidden text-xs text-[#6e655f] lg:block">{t.yourSpace} <span className="px-1.5">/</span> <span className="font-medium text-[#4b3f40]">{activeGroup?.name ?? t.myRestaurants}</span></p>
             <div className="flex items-center gap-3"><LanguagePicker language={language} onChange={setLanguage} /><button type="button" onClick={() => setSelectedProfile({ id: "owner", name: displayName, email: "", role: "owner" })} aria-label={t.profile} className="rounded-full ring-2 ring-transparent transition hover:ring-[#f0e4e5]"><Avatar name={displayName} /></button></div>
           </header>
 
-          <div className="mx-auto max-w-[1120px]">
+          <div className={`mx-auto max-w-[1120px] ${mobileTab === "groups" || mobileTab === "profile" ? "hidden lg:block" : "app-view-enter"}`}>
             <div className="mt-7 flex flex-wrap items-end justify-between gap-4 border-b border-[#e6e0dc] pb-6 sm:mt-10">
               <div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{activeGroup ? t.currentGroup : t.myRestaurants}</p><h1 className="mt-2 text-3xl font-semibold tracking-[-.035em] sm:text-[36px]">{activeGroup ? t.groupPageTitle(activeGroup.name) : t.greeting(displayName)}</h1><p className="mt-2 text-sm leading-6 text-[#6e655f]">{activeGroup ? t.groupPageDescription : t.heroSubtitle}</p></div>
               <div className="flex flex-wrap gap-2">{activeGroup && <button type="button" onClick={() => { setFriendError(""); setShowAddFriend(true); }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#ddd3d1] bg-white px-3.5 text-sm font-medium text-[#75474e] hover:bg-[#fcf9f8]"><Plus size={16} />{t.addFriend}</button>}<button type="button" onClick={() => setShowForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-3.5 text-sm font-semibold text-white transition hover:bg-[#612d36]"><Plus size={16} />{t.addRestaurant}</button></div>
-            </div>
-
-            <div className="mt-4 flex gap-2 overflow-x-auto pb-1 lg:hidden">
-              <button type="button" onClick={() => { setActiveGroupId(null); setSearchMode("list"); }} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${!activeGroup ? "bg-[#7a3c47] text-white" : "border border-[#e4dfdb] bg-white text-[#5f5652]"}`}>{t.myRestaurants}</button>
-              {groups.map((group) => <button key={group.id} type="button" onClick={() => { setActiveGroupId(group.id); setSearchMode("list"); }} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${activeGroupId === group.id ? "bg-[#7a3c47] text-white" : "border border-[#e4dfdb] bg-white text-[#5f5652]"}`}>{group.name}</button>)}
-              <button type="button" onClick={() => setShowCreateGroup(true)} className="shrink-0 rounded-full border border-dashed border-[#cabfc0] px-3 py-1.5 text-xs font-medium text-[#92626b]"><Plus size={13} className="mr-1 inline" />{t.createGroup}</button>
             </div>
 
             {activeGroup && <>
@@ -672,8 +703,8 @@ export default function Home() {
 
             <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e0dc] pb-4">
               <div className="flex items-center gap-1 rounded-lg bg-[#efebe8] p-1" role="group" aria-label={t.searchScope}>
-                <button type="button" aria-pressed={searchMode === "list"} onClick={() => { setSearchMode("list"); setQuery(""); }} className={`rounded-md px-3 py-2 text-xs font-medium transition ${searchMode === "list" ? "bg-white text-[#312a28] shadow-sm" : "text-[#6e655f] hover:text-[#312a28]"}`}>{activeGroup ? t.sharedList : t.myList}</button>
-                <button type="button" aria-pressed={searchMode === "world"} onClick={() => { setSearchMode("world"); setQuery(""); }} className={`rounded-md px-3 py-2 text-xs font-medium transition ${searchMode === "world" ? "bg-white text-[#312a28] shadow-sm" : "text-[#6e655f] hover:text-[#312a28]"}`}>{t.findWorldwide}</button>
+                <button type="button" aria-pressed={searchMode === "list"} onClick={() => { setSearchMode("list"); setMobileTab("list"); setQuery(""); }} className={`rounded-md px-3 py-2 text-xs font-medium transition ${searchMode === "list" ? "bg-white text-[#312a28] shadow-sm" : "text-[#6e655f] hover:text-[#312a28]"}`}>{activeGroup ? t.sharedList : t.myList}</button>
+                <button type="button" aria-pressed={searchMode === "world"} onClick={() => { setSearchMode("world"); setMobileTab("search"); setQuery(""); }} className={`rounded-md px-3 py-2 text-xs font-medium transition ${searchMode === "world" ? "bg-white text-[#312a28] shadow-sm" : "text-[#6e655f] hover:text-[#312a28]"}`}>{t.findWorldwide}</button>
               </div>
               <label className="flex h-10 w-full items-center gap-2 rounded-lg border border-[#e4dfdb] bg-white px-3 sm:w-72"><Search size={16} className="shrink-0 text-[#6e655f]" /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={searchMode === "world" ? t.searchWorldLabel : t.searchListLabel} placeholder={searchMode === "world" ? t.worldPlaceholder : t.listPlaceholder} className="w-full bg-transparent text-sm outline-none placeholder:text-[#706763]" /></label>
             </div>
@@ -712,8 +743,29 @@ export default function Home() {
             {searchMode === "world" && <p className="mt-4 text-center text-[11px] text-[#6e655f]">{t.mapAttribution} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline underline-offset-2">OpenStreetMap contributors</a> · {t.mapIncomplete}</p>}
             {searchMode === "list" && !activeGroup && <p className="mt-4 text-center text-[11px] text-[#6e655f]">{t.localOnly}</p>}
           </div>
+
+          <div className={mobileTab === "groups" ? "app-view-enter lg:hidden" : "hidden lg:hidden"}>
+            <div className="mx-auto max-w-[720px] pt-7">
+              <div className="flex items-end justify-between gap-4 border-b border-[#e6e0dc] pb-5"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{t.yourSpace}</p><h1 className="mt-2 text-3xl font-semibold tracking-[-.035em]">{t.navGroups}</h1><p className="mt-2 text-sm leading-6 text-[#6e655f]">{t.groupPageDescription}</p></div><button type="button" onClick={() => setShowCreateGroup(true)} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#7a3c47] px-3.5 text-sm font-semibold text-white"><Plus size={16} />{t.createGroup}</button></div>
+              {groups.length > 0 ? <div className="mt-4 space-y-3">{groups.map((group) => <button key={group.id} type="button" onClick={() => { setActiveGroupId(group.id); setSearchMode("list"); setQuery(""); setMobileTab("list"); }} className={`app-view-enter flex w-full items-center gap-3 rounded-xl border bg-white p-4 text-left transition active:scale-[.99] ${activeGroupId === group.id ? "border-[#d8bfc2] ring-2 ring-[#f3e9e9]" : "border-[#e6e0dc] hover:border-[#d8bfc2]"}`}><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f3e9e9] text-sm font-semibold text-[#7a3c47]">{getInitials(group.name)}</span><span className="min-w-0 flex-1"><span className="block truncate font-semibold text-[#312a28]">{group.name}</span><span className="mt-1 block text-xs text-[#6e655f]">{group.members.length} {t.members.toLowerCase()} · {group.restaurants.length} {t.places}</span></span><span className="flex shrink-0 items-center gap-1 text-xs font-medium text-[#92626b]">{t.openGroup}<ArrowRight size={15} /></span></button>)}</div> : <div className="mt-5 rounded-xl border border-dashed border-[#d6ccca] bg-white px-5 py-12 text-center"><UsersRound className="mx-auto text-[#92626b]" size={24} /><p className="mt-3 font-semibold">{t.noGroups}</p><p className="mt-1 text-sm text-[#6e655f]">{t.createGroupIntro}</p><button type="button" onClick={() => setShowCreateGroup(true)} className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white"><Plus size={16} />{t.createGroup}</button></div>}
+            </div>
+          </div>
+
+          <div className={mobileTab === "profile" ? "app-view-enter lg:hidden" : "hidden lg:hidden"}>
+            <div className="mx-auto max-w-[720px] pt-7">
+              <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{t.yourSpace}</p><h1 className="mt-2 text-3xl font-semibold tracking-[-.035em]">{t.navProfile}</h1>
+              <div className="mt-5 flex items-center gap-4 rounded-xl border border-[#e6e0dc] bg-white p-5"><Avatar name={displayName} /><div><p className="font-semibold">{displayName}</p><p className="mt-1 text-xs text-[#6e655f]">{t.profileStored}</p></div></div>
+              <form onSubmit={saveProfile} className="mt-4 rounded-xl border border-[#e6e0dc] bg-white p-5"><label htmlFor="mobile-profile-name" className="block text-sm font-medium">{t.yourName}</label><input id="mobile-profile-name" required pattern=".*\S.*" maxLength={40} autoComplete="given-name" value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-[#e4dfdb] px-3 text-sm outline-none focus:border-[#92626b]" /><button type="submit" className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white"><Check size={15} />{t.saveProfile}</button></form>
+              <div className="mt-4 grid grid-cols-2 gap-3"><StatCard label={t.onList} value={restaurants.length} suffix={t.places} /><StatCard label={t.yourGroups} value={groups.length} suffix={t.yourGroups.toLowerCase()} /></div>
+              <p className="mt-4 rounded-lg bg-[#f3e9e9] p-4 text-xs leading-5 text-[#70424a]">{t.localOnly}</p>
+            </div>
+          </div>
         </section>
       </div>
+
+      <nav aria-label={t.menu} className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e6e0dc] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_28px_-24px_rgba(43,32,34,.3)] backdrop-blur-xl lg:hidden">
+        <div className="mx-auto grid min-h-14 max-w-[640px] grid-cols-4 px-2 pt-1.5">{mobileNavigation.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={mobileTab === id ? "page" : undefined} onClick={() => navigateMobile(id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium transition-transform duration-150 active:scale-95 ${mobileTab === id ? "text-[#7a3c47]" : "text-[#706763] hover:text-[#43383a]"}`}><Icon size={19} strokeWidth={mobileTab === id ? 2.2 : 1.8} /><span>{label}</span></button>)}</div>
+      </nav>
 
       {showCreateGroup && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4"><form role="dialog" aria-modal="true" aria-labelledby="create-group-title" onSubmit={createGroup} className="w-full max-w-md rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{t.yourGroups}</p><h2 id="create-group-title" className="mt-2 text-xl font-semibold">{t.createGroupTitle}</h2><p className="mt-2 text-sm leading-6 text-[#6e655f]">{t.createGroupIntro}</p></div><button type="button" onClick={() => setShowCreateGroup(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div><label htmlFor="group-name" className="mt-6 block text-sm font-medium">{t.groupName}</label><input id="group-name" autoFocus required maxLength={60} value={groupDraft} onChange={(event) => setGroupDraft(event.target.value)} placeholder={t.groupNamePlaceholder} className="mt-2 h-11 w-full rounded-lg border border-[#e4dfdb] px-3 text-sm outline-none focus:border-[#92626b]" /><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setShowCreateGroup(false)} className="rounded-lg border border-[#e4dfdb] px-4 py-2.5 text-sm font-medium text-[#5f5652]">{t.cancel}</button><button type="submit" className="rounded-lg bg-[#7a3c47] px-4 py-2.5 text-sm font-semibold text-white">{t.create}</button></div></form></div>}
 
