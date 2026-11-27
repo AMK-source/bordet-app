@@ -1,6 +1,34 @@
 -- Bordet's shared profiles, groups, restaurant lists, ratings and invitations.
 -- Apply this migration in the Supabase SQL editor or with the Supabase CLI.
 
+-- Older Bordet schema drafts used these table names with a different shape.
+-- Replace only those legacy tables when they are empty; never discard old data.
+do $$
+begin
+  if to_regclass('public.restaurants') is not null
+     and not exists (
+       select 1 from information_schema.columns
+       where table_schema = 'public' and table_name = 'restaurants' and column_name = 'owner_id'
+     ) then
+    if exists (select 1 from public.restaurants limit 1) then
+      raise exception 'Legacy public.restaurants contains data; export or migrate those rows before continuing';
+    end if;
+    drop table public.restaurants cascade;
+  end if;
+
+  if to_regclass('public.group_members') is not null
+     and not exists (
+       select 1 from information_schema.columns
+       where table_schema = 'public' and table_name = 'group_members' and column_name = 'role'
+     ) then
+    if exists (select 1 from public.group_members limit 1) then
+      raise exception 'Legacy public.group_members contains data; export or migrate those rows before continuing';
+    end if;
+    drop table public.group_members cascade;
+  end if;
+end;
+$$;
+
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null default '',
