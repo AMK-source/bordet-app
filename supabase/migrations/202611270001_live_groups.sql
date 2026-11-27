@@ -37,6 +37,13 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
+-- Upgrade an existing profile table without removing any profile rows.
+alter table public.profiles
+  add column if not exists full_name text not null default '',
+  add column if not exists avatar_url text,
+  add column if not exists preferred_language text not null default 'en',
+  add column if not exists created_at timestamptz not null default now();
+
 create table if not exists public.dining_groups (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(btrim(name)) between 1 and 60),
