@@ -4,11 +4,12 @@ Restaurant bucket list and rating app for groups of friends.
 
 ## Features
 
-- **Restaurant List** - Add restaurants, mark as "want to try" or "visited", search and filter
-- **Rating System** - Individual 1-10 scores, auto-calculated group averages, comments
-- **Restaurant Profiles** - Detailed pages with ratings, comments, visit dates
-- **Group Functionality** - Create groups, invite friends, share restaurant lists
-- **Modern Design** - Minimalist design with light/dark mode support
+- **Restaurant List** - Add places with cuisine, neighborhood, and a note; mark them as "want to try" or "visited"
+- **Worldwide Restaurant Search** - Find OpenStreetMap-listed restaurants by name or cuisine and city
+- **Rating System** - Personal 1-6 scores and an automatically calculated average
+- **Browser Persistence** - Keep the preview list across refreshes on the same browser
+
+The current list is a browser-local preview and does not sync across people or devices yet. Worldwide search uses OpenStreetMap data and may not include every restaurant.
 
 ## Tech Stack
 
@@ -23,28 +24,22 @@ Restaurant bucket list and rating app for groups of friends.
 ### Prerequisites
 
 - Node.js 18+
-- Supabase account
-- PostgreSQL database (via Supabase)
 
 ### Installation
 
 1. Clone the repository
-2. Copy `.env.local.example` to `.env.local` and fill in your Supabase credentials
-3. Install dependencies:
+2. Install dependencies:
    ```bash
    npm install
    ```
-4. Set up the database:
-   ```bash
-   npm run db:generate
-   npm run db:migrate
-   ```
-5. Run the development server:
+3. Run the development server:
    ```bash
    npm run dev
    ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+The preview and worldwide restaurant search do not require Supabase credentials. The list is stored in browser local storage. Supabase-backed accounts and shared lists are not implemented yet.
 
 ## Project Structure
 

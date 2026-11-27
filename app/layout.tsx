@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Bordet App",
-  description: "Restaurant bucket list and rating app for groups",
+  title: "Bordet — good places, together",
+  description: "Keep your group’s restaurant list, ratings, and favorite food memories together.",
 };
 
 export default function RootLayout({

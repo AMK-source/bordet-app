@@ -1,12 +1,347 @@
+"use client";
+
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  ArrowRight,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  Compass,
+  MapPin,
+  Plus,
+  Search,
+  Sparkles,
+  Star,
+  Utensils,
+  X,
+} from "lucide-react";
+
+type Restaurant = {
+  id: number | string;
+  name: string;
+  cuisine: string;
+  neighborhood: string;
+  note: string;
+  status: "Want to try" | "Been there";
+  rating?: number;
+  color: string;
+  symbol: string;
+};
+
+type WorldwideRestaurant = {
+  id: string;
+  name: string;
+  cuisine: string;
+  neighborhood: string;
+  country: string;
+  openStreetMapUrl: string;
+};
+
+const STORAGE_KEY = "bordet:preview-restaurants:v2";
+const LEGACY_STORAGE_KEY = "bordet:preview-restaurants:v1";
+
+const starterRestaurants: Restaurant[] = [
+  { id: 1, name: "Bar Amour", cuisine: "French · Wine bar", neighborhood: "Grünerløkka", note: "The tiny place Maya keeps talking about", status: "Want to try", color: "from-rose-200 via-orange-100 to-amber-50", symbol: "🍷" },
+  { id: 2, name: "Hrimnir Ramen", cuisine: "Japanese · Ramen", neighborhood: "Vulkan", note: "Go on a cold evening", status: "Been there", rating: 5, color: "from-amber-200 via-orange-100 to-yellow-50", symbol: "🍜" },
+  { id: 3, name: "Smalhans", cuisine: "Nordic · Seasonal", neighborhood: "St. Hanshaugen", note: "Book the sharing menu", status: "Want to try", color: "from-lime-200 via-emerald-100 to-stone-50", symbol: "🥬" },
+  { id: 4, name: "Little Saigon", cuisine: "Vietnamese · Casual", neighborhood: "Tøyen", note: "Our favorite after-work pho", status: "Been there", rating: 5, color: "from-sky-200 via-cyan-100 to-stone-50", symbol: "🍲" },
+  { id: 5, name: "Betong", cuisine: "Pizza · Natural wine", neighborhood: "Tøyen", note: "Try the seasonal special", status: "Want to try", color: "from-orange-200 via-red-100 to-stone-50", symbol: "🍕" },
+  { id: 6, name: "Kolonialen", cuisine: "European · Bistro", neighborhood: "Bislett", note: "A lovely long-lunch spot", status: "Been there", rating: 4, color: "from-violet-200 via-rose-100 to-stone-50", symbol: "🍽️" },
+];
+
+const filters = ["Everything", "Want to try", "Been there"] as const;
+type Filter = (typeof filters)[number];
+
 export default function Home() {
+  const [restaurants, setRestaurants] = useState(starterRestaurants);
+  const [storageReady, setStorageReady] = useState(false);
+  const [filter, setFilter] = useState<Filter>("Everything");
+  const [query, setQuery] = useState("");
+  const [searchMode, setSearchMode] = useState<"list" | "world">("list");
+  const [worldResults, setWorldResults] = useState<WorldwideRestaurant[]>([]);
+  const [searchingWorld, setSearchingWorld] = useState(false);
+  const [worldError, setWorldError] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState("");
+  const [cuisine, setCuisine] = useState("");
+  const [neighborhood, setNeighborhood] = useState("");
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.every(isRestaurant)) setRestaurants(parsed);
+      } else {
+        const legacySaved = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+        if (legacySaved) {
+          const legacyParsed: unknown = JSON.parse(legacySaved);
+          if (Array.isArray(legacyParsed) && legacyParsed.every(isLegacyRestaurant)) {
+            setRestaurants(legacyParsed.map((restaurant) => ({
+              ...restaurant,
+              rating: restaurant.rating === undefined ? undefined : Math.max(1, Math.min(6, Math.round(restaurant.rating * 0.6))),
+            })));
+          }
+        }
+      }
+    } catch {
+      // Keep the preview usable if browser storage is unavailable.
+    } finally {
+      setStorageReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(restaurants));
+    } catch {
+      // Changes remain available for this session if storage is blocked or full.
+    }
+  }, [restaurants, storageReady]);
+
+  useEffect(() => {
+    if (searchMode !== "world" || query.trim().length < 2) {
+      setWorldResults([]);
+      setWorldError("");
+      setSearchingWorld(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = window.setTimeout(async () => {
+      setSearchingWorld(true);
+      setWorldError("");
+      try {
+        const response = await fetch(`/api/restaurants/search?q=${encodeURIComponent(query.trim())}`, { signal: controller.signal });
+        if (!response.ok) throw new Error("Restaurant search is temporarily unavailable.");
+        const data: { results: WorldwideRestaurant[] } = await response.json();
+        setWorldResults(data.results);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setWorldError(error instanceof Error ? error.message : "Restaurant search is temporarily unavailable.");
+      } finally {
+        if (!controller.signal.aborted) setSearchingWorld(false);
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [query, searchMode]);
+
+  const visibleRestaurants = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return restaurants.filter((restaurant) => {
+      const matchesFilter = filter === "Everything" || restaurant.status === filter;
+      const matchesQuery =
+        !normalizedQuery ||
+        `${restaurant.name} ${restaurant.cuisine} ${restaurant.neighborhood}`
+          .toLowerCase()
+          .includes(normalizedQuery);
+      return matchesFilter && matchesQuery;
+    });
+  }, [filter, query, restaurants]);
+
+  function addRestaurant(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) return;
+    setRestaurants((current) => [
+      {
+        id: Date.now(),
+        name: trimmedName,
+        cuisine: cuisine.trim() || "Cuisine not added",
+        neighborhood: neighborhood.trim() || "Neighborhood not added",
+        note: note.trim() || "Added to your list",
+        status: "Want to try",
+        color: "from-amber-100 via-orange-50 to-stone-50",
+        symbol: "✨",
+      },
+      ...current,
+    ]);
+    setName("");
+    setCuisine("");
+    setNeighborhood("");
+    setNote("");
+    setFilter("Everything");
+    setQuery("");
+    setShowForm(false);
+  }
+
+  function updateRestaurant(id: Restaurant["id"], update: (restaurant: Restaurant) => Restaurant) {
+    setRestaurants((current) => current.map((restaurant) => restaurant.id === id ? update(restaurant) : restaurant));
+  }
+
+  function saveWorldRestaurant(result: WorldwideRestaurant) {
+    setRestaurants((current) => {
+      if (current.some((restaurant) => restaurant.id === result.id)) return current;
+      return [{
+        id: result.id,
+        name: result.name,
+        cuisine: result.cuisine || "Restaurant",
+        neighborhood: [result.neighborhood, result.country].filter(Boolean).join(", "),
+        note: "Found in OpenStreetMap",
+        status: "Want to try",
+        color: "from-amber-100 via-orange-50 to-stone-50",
+        symbol: "🍽️",
+      }, ...current];
+    });
+  }
+
+  const ratedRestaurants = restaurants.filter((restaurant) => restaurant.status === "Been there" && restaurant.rating !== undefined);
+  const averageRating = ratedRestaurants.length
+    ? (ratedRestaurants.reduce((sum, restaurant) => sum + (restaurant.rating ?? 0), 0) / ratedRestaurants.length).toFixed(1)
+    : "—";
+
   return (
-    <main className="min-h-screen bg-gradient-to-b from-white to-gray-50 dark:from-gray-900 dark:to-gray-950 p-4">
-      <div className="max-w-4xl mx-auto">
-        <h1 className="text-4xl font-bold mt-16 text-center">Bordet App</h1>
-        <p className="text-lg text-gray-600 dark:text-gray-400 text-center mt-4">
-          Restaurant bucket list and rating app for groups
-        </p>
+    <main className="min-h-screen bg-[#f8f7f4] text-[#24231f]">
+      <div className="mx-auto flex min-h-screen max-w-[1440px]">
+        <aside className="hidden w-[248px] shrink-0 flex-col border-r border-[#e9e7e1] bg-[#fbfaf8] px-6 py-7 lg:flex">
+          <a href="#home" className="flex items-center gap-2.5 text-xl font-semibold tracking-tight">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ed6a45] text-white"><Utensils size={18} strokeWidth={2.3} /></span>
+            bordet<span className="text-[#ed6a45]">.</span>
+          </a>
+          <div className="mt-12">
+            <p className="px-3 text-[10px] font-semibold uppercase tracking-[.17em] text-[#a5a198]">Your space</p>
+            <button className="mt-3 flex w-full items-center gap-3 rounded-xl bg-[#f0eee8] px-3 py-3 text-left text-sm font-medium">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fffdfa] text-[#ed6a45]"><Utensils size={16} /></span>
+              Dinner Club <ChevronDown className="ml-auto text-[#89867e]" size={15} />
+            </button>
+          </div>
+          <nav className="mt-8 space-y-1 text-sm">
+            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[.17em] text-[#a5a198]">Menu</p>
+            <a href="#restaurants" className="flex items-center gap-3 rounded-xl bg-[#ed6a45]/10 px-3 py-2.5 font-medium text-[#d75b38]"><Compass size={17} /> Our restaurants <span className="ml-auto text-xs">{restaurants.length}</span></a>
+            <a href="#up-next" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[#77746d] hover:bg-[#f0eee8]"><CalendarDays size={17} /> Plan a night</a>
+          </nav>
+          <div className="mt-auto rounded-2xl border border-[#ebe7dd] bg-[#fffdfa] p-4">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fbf1d9] text-[#bd8420]"><Sparkles size={17} /></div>
+            <p className="mt-3 text-sm font-semibold">Good food, good people.</p>
+            <p className="mt-1 text-xs leading-5 text-[#868279]">Keep the places you love in one place, together.</p>
+            <button onClick={() => setShowForm(true)} className="mt-3 flex items-center gap-1 text-xs font-semibold text-[#d75b38]">Add a place <ArrowRight size={13} /></button>
+          </div>
+        </aside>
+
+        <section id="home" className="min-w-0 flex-1 px-5 pb-12 pt-5 sm:px-8 lg:px-12 lg:pt-8">
+          <header className="flex items-center justify-between border-b border-[#e9e7e1] pb-4 lg:hidden">
+            <a href="#home" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ed6a45] text-white"><Utensils size={16} /></span> bordet<span className="-ml-2 text-[#ed6a45]">.</span></a>
+            <button aria-label="Current group: Dinner Club" className="rounded-full bg-[#f0eee8] px-3 py-1.5 text-xs font-medium">Dinner Club <ChevronDown className="ml-1 inline" size={13} /></button>
+          </header>
+
+          <div className="mx-auto max-w-[1050px]">
+            <div className="mb-9 mt-7 flex flex-col justify-between gap-5 sm:mt-10 sm:flex-row sm:items-end">
+              <div>
+                <p className="text-xs font-medium text-[#89867e]">Dinner Club <span className="mx-1.5">/</span> Our restaurants</p>
+                <h1 className="mt-3 text-[32px] font-semibold leading-tight tracking-[-.04em] sm:text-[40px]">Good places. Great company.</h1>
+                <p className="mt-2 text-sm text-[#858178] sm:text-base">Your group’s list of places to try, and memories worth keeping.</p>
+              </div>
+              <button onClick={() => setShowForm(true)} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#ed6a45] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#d95c3a] focus:outline-none focus:ring-4 focus:ring-[#ed6a45]/20"><Plus size={17} /> Add a restaurant</button>
+            </div>
+
+            <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-[#ebe8e0] bg-[#fffdfa] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">On the list</p><p className="mt-2 text-2xl font-semibold tracking-tight">{restaurants.length}<span className="ml-2 text-sm font-normal text-[#9c988f]">places</span></p></div>
+              <div className="rounded-2xl border border-[#ebe8e0] bg-[#fffdfa] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">Still to explore</p><p className="mt-2 text-2xl font-semibold tracking-tight">{restaurants.filter((item) => item.status === "Want to try").length}<span className="ml-2 text-sm font-normal text-[#9c988f]">saved for later</span></p></div>
+              <div id="up-next" className="rounded-2xl border border-[#ebe8e0] bg-[#fffdfa] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">Your average</p><p className="mt-2 flex items-center gap-1.5 text-2xl font-semibold tracking-tight"><Star className="fill-[#e8a83e] text-[#e8a83e]" size={19} /> {averageRating}<span className="ml-1 text-sm font-normal text-[#9c988f]">from {ratedRestaurants.length} ratings</span></p></div>
+            </div>
+
+            <div className="mb-4 flex items-center gap-1 rounded-xl bg-[#eeece6] p-1 sm:w-fit" role="group" aria-label="Search scope">
+              <button type="button" aria-pressed={searchMode === "list"} onClick={() => { setSearchMode("list"); setQuery(""); }} className={`rounded-lg px-3 py-2 text-xs font-medium transition ${searchMode === "list" ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>My list</button>
+              <button type="button" aria-pressed={searchMode === "world"} onClick={() => { setSearchMode("world"); setQuery(""); }} className={`rounded-lg px-3 py-2 text-xs font-medium transition ${searchMode === "world" ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>Find worldwide</button>
+            </div>
+
+            <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              {searchMode === "list" ? (
+                <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-[#eeece6] p-1" role="group" aria-label="Filter restaurants">
+                  {filters.map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition ${filter === item ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>{item}</button>)}
+                </div>
+              ) : <p className="text-xs text-[#89867e]">Search restaurant names around the world.</p>}
+              <div className="flex gap-2">
+                <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#e9e7e1] bg-[#fffdfa] px-3 sm:w-72 sm:flex-none"><Search size={16} className="shrink-0 text-[#99958c]" /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={searchMode === "world" ? "Search restaurants worldwide" : "Search your restaurants"} placeholder={searchMode === "world" ? "Restaurant and city, e.g. ramen in Oslo…" : "Search your places…"} className="w-full bg-transparent text-sm outline-none placeholder:text-[#aaa69c]" /></label>
+              </div>
+            </div>
+
+            {showForm && <form onSubmit={addRestaurant} className="mb-5 rounded-2xl border border-[#f0c4b5] bg-[#fffdfa] p-4 shadow-sm sm:p-5">
+              <div className="mb-4 flex items-center justify-between"><div><p className="font-semibold">Add to your list</p><p className="mt-1 text-xs text-[#89867e]">Saved in this browser. Not shared with a group yet.</p></div><button type="button" onClick={() => setShowForm(false)} aria-label="Close" className="rounded-lg p-2 text-[#89867e] hover:bg-[#f3f1ec]"><X size={17} /></button></div>
+              <div className="grid gap-3 sm:grid-cols-2"><input autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder="Restaurant name" className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><input value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder="Cuisine or style" className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><input value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder="Neighborhood" className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Why do you want to go?" className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#ed6a45] px-4 text-sm font-semibold text-white hover:bg-[#d95c3a] sm:col-span-2"><Check size={16} /> Save place</button></div>
+            </form>}
+
+            <div id="restaurants" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {searchMode === "list" && visibleRestaurants.map((restaurant) => <article key={restaurant.id} className="group overflow-hidden rounded-2xl border border-[#eae7df] bg-[#fffdfa] transition hover:-translate-y-0.5 hover:shadow-[0_12px_35px_-20px_rgba(48,43,35,.3)]">
+                <div className={`relative flex h-36 items-center justify-center overflow-hidden bg-gradient-to-br ${restaurant.color}`}>
+                  <span className="absolute -right-5 -top-12 h-40 w-40 rounded-full border border-white/40" /><span className="absolute -bottom-16 -left-7 h-36 w-36 rounded-full border border-white/50" />
+                  <span className="relative flex h-[68px] w-[68px] items-center justify-center rounded-[22px] border border-white/70 bg-white/55 text-[34px] shadow-sm backdrop-blur-sm">{restaurant.symbol}</span>
+                  <span className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-white/85 text-[#4d7754]" : "bg-white/85 text-[#a96a36]"}`}>{restaurant.status}</span>
+                  {restaurant.rating && <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-[11px] font-semibold"><Star className="fill-[#e8a83e] text-[#e8a83e]" size={12} /> {restaurant.rating}</span>}
+                </div>
+                <div className="p-4">
+                  <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="truncate text-base font-semibold tracking-[-.02em]">{restaurant.name}</h2><p className="mt-1 text-xs text-[#89867e]">{restaurant.cuisine}</p></div></div>
+                  <div className="mt-4 flex items-center gap-1.5 text-xs text-[#89867e]"><MapPin size={13} className="text-[#ed6a45]" /> {restaurant.neighborhood}</div>
+                  <p className="mt-3 truncate border-t border-[#f0eee9] pt-3 text-xs text-[#77746d]">“{restaurant.note}”</p>
+                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#f0eee9] pt-3">
+                    {restaurant.status === "Want to try" ? (
+                      <>
+                        <button onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Been there", rating: current.rating ?? 5 }))} className="rounded-lg bg-[#f1efe9] px-3 py-2 text-xs font-semibold text-[#5f5b52] transition hover:bg-[#e8e5dc]">Mark visited</button>
+                        <button aria-label={`Remove ${restaurant.name}`} title="Remove place" onClick={() => setRestaurants((current) => current.filter((item) => item.id !== restaurant.id))} className="rounded-lg p-2 text-[#89867e] hover:bg-[#f1efe9] hover:text-[#b3482a]"><X size={14} /></button>
+                      </>
+                    ) : (
+                      <>
+                        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-[#77746d]">Your rating <input aria-label={`Your rating for ${restaurant.name}`} type="range" min="1" max="6" step="1" value={restaurant.rating ?? 5} onChange={(event) => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: Number(event.target.value) }))} className="min-w-0 flex-1 accent-[#ed6a45]" /></label>
+                        <span className="w-7 text-right text-xs font-semibold">{restaurant.rating ?? 5}/6</span>
+                        <button aria-label={`Move ${restaurant.name} back to want to try`} title="Move back to want to try" onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Want to try", rating: undefined }))} className="rounded-lg px-2 py-2 text-[11px] text-[#89867e] hover:bg-[#f1efe9]">Undo</button>
+                        <button aria-label={`Remove ${restaurant.name}`} title="Remove place" onClick={() => setRestaurants((current) => current.filter((item) => item.id !== restaurant.id))} className="rounded-lg p-2 text-[#89867e] hover:bg-[#f1efe9] hover:text-[#b3482a]"><X size={14} /></button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </article>)}
+            </div>
+            {searchMode === "list" && visibleRestaurants.length === 0 && <div className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdfa] py-16 text-center"><Search className="mx-auto text-[#aaa69c]" size={22} /><p className="mt-3 text-sm font-medium">No places found</p><p className="mt-1 text-xs text-[#89867e]">Try another search or change your filter.</p></div>}
+            {searchMode === "world" && searchingWorld && <p role="status" className="col-span-full rounded-2xl border border-[#eae7df] bg-[#fffdfa] py-12 text-center text-sm text-[#77746d]">Searching the worldwide restaurant directory…</p>}
+            {searchMode === "world" && worldError && <p role="alert" className="col-span-full rounded-2xl border border-[#eac9be] bg-[#fffdfa] py-12 text-center text-sm text-[#a14b35]">{worldError}</p>}
+            {searchMode === "world" && query.trim().length < 2 && <p className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdfa] py-12 text-center text-sm text-[#77746d]">Enter a restaurant name or a cuisine and city to search the world.</p>}
+            {searchMode === "world" && query.trim().length >= 2 && !searchingWorld && !worldError && worldResults.length === 0 && <p className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdfa] py-12 text-center text-sm text-[#77746d]">No restaurants found. Try a restaurant name or a city with cuisine, like “sushi in Tokyo”.</p>}
+            {searchMode === "world" && worldResults.map((result) => {
+              const saved = restaurants.some((restaurant) => restaurant.id === result.id);
+              return <article key={result.id} className="overflow-hidden rounded-2xl border border-[#eae7df] bg-[#fffdfa]">
+                <div className="flex h-32 items-center justify-center bg-gradient-to-br from-amber-100 via-orange-50 to-stone-50"><span className="text-5xl">🍽️</span></div>
+                <div className="p-4"><h2 className="truncate text-base font-semibold">{result.name}</h2><p className="mt-1 text-xs text-[#89867e]">{result.cuisine}</p><p className="mt-3 flex items-start gap-1.5 text-xs text-[#77746d]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#ed6a45]" /> {[result.neighborhood, result.country].filter(Boolean).join(", ") || "Address not listed"}</p><div className="mt-4 flex items-center justify-between border-t border-[#f0eee9] pt-3"><button disabled={saved} onClick={() => saveWorldRestaurant(result)} className="rounded-lg bg-[#f1efe9] px-3 py-2 text-xs font-semibold text-[#5f5b52] disabled:cursor-default disabled:opacity-60">{saved ? "Saved to my list" : "Save to my list"}</button><a href={result.openStreetMapUrl} target="_blank" rel="noreferrer" className="text-xs text-[#89867e] underline decoration-[#c9c4b8] underline-offset-4">OpenStreetMap</a></div></div>
+              </article>;
+            })}
+            {searchMode === "world" && <p className="col-span-full mt-1 text-center text-[11px] text-[#a6a298]">Place data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline underline-offset-2">OpenStreetMap contributors</a> · Search results may be incomplete.</p>}
+            {searchMode === "list" && <p className="col-span-full mt-3 text-center text-[11px] text-[#a6a298]">Saved on this browser · Not shared across devices or with a group.</p>}
+          </div>
+        </section>
       </div>
     </main>
   );
+}
+
+function isRestaurant(value: unknown): value is Restaurant {
+  if (!value || typeof value !== "object") return false;
+  const restaurant = value as Partial<Restaurant>;
+  return (typeof restaurant.id === "number" || typeof restaurant.id === "string") &&
+    typeof restaurant.name === "string" &&
+    typeof restaurant.cuisine === "string" &&
+    typeof restaurant.neighborhood === "string" &&
+    typeof restaurant.note === "string" &&
+    (restaurant.status === "Want to try" || restaurant.status === "Been there") &&
+    (restaurant.rating === undefined || (typeof restaurant.rating === "number" && restaurant.rating >= 1 && restaurant.rating <= 6)) &&
+    typeof restaurant.color === "string" &&
+    typeof restaurant.symbol === "string";
+}
+
+function isLegacyRestaurant(value: unknown): value is Restaurant {
+  if (!value || typeof value !== "object") return false;
+  const restaurant = value as Partial<Restaurant>;
+  return (typeof restaurant.id === "number" || typeof restaurant.id === "string") &&
+    typeof restaurant.name === "string" &&
+    typeof restaurant.cuisine === "string" &&
+    typeof restaurant.neighborhood === "string" &&
+    typeof restaurant.note === "string" &&
+    (restaurant.status === "Want to try" || restaurant.status === "Been there") &&
+    (restaurant.rating === undefined || (typeof restaurant.rating === "number" && restaurant.rating >= 1 && restaurant.rating <= 10)) &&
+    typeof restaurant.color === "string" &&
+    typeof restaurant.symbol === "string";
 }
