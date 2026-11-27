@@ -8,8 +8,9 @@ Restaurant bucket list and rating app for groups of friends.
 - **Worldwide Restaurant Search** - Find OpenStreetMap-listed restaurants by name or cuisine and city
 - **Rating System** - Personal 1-6 scores and an automatically calculated average
 - **Browser Persistence** - Keep the preview list across refreshes on the same browser
+- **Group List Preview** - Create groups, add member profile previews, and keep a group restaurant list in the current browser
 
-The current list, user name, and language choice are stored in the browser and do not sync across people or devices yet. Worldwide search uses OpenStreetMap data and may not include every restaurant. The first visit asks the user for a name; the interface is available in English and Norwegian Bokmål.
+The current list, user name, language choice, and group preview are stored in the browser and do not sync across people or devices. Adding a group member currently saves a local profile preview; it does not send an invitation. Live group sharing requires Supabase Auth and database credentials plus deployed database policies. Worldwide search uses OpenStreetMap data and may not include every restaurant. The first visit asks the user for a name; the interface is available in English and Norwegian Bokmål.
 
 ## Tech Stack
 
@@ -39,7 +40,7 @@ The current list, user name, and language choice are stored in the browser and d
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-The preview and worldwide restaurant search do not require Supabase credentials. The list is stored in browser local storage. Supabase-backed accounts and shared lists are not implemented yet.
+The preview and worldwide restaurant search do not require Supabase credentials. Lists and group previews are stored in browser local storage. Supabase-backed accounts, invitations, and cross-device shared lists are not implemented yet.
 
 ## Project Structure
 

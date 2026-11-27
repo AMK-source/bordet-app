@@ -1,17 +1,15 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import Image from "next/image";
 import {
   ArrowRight,
-  CalendarDays,
   Check,
   ChevronDown,
-  Compass,
+  Crown,
+  Mail,
   MapPin,
   Plus,
   Search,
-  Sparkles,
   Star,
   Utensils,
   X,
@@ -27,10 +25,7 @@ type Restaurant = {
   rating?: number;
   color: string;
   symbol: string;
-  art?: FoodArt;
 };
-
-type FoodArt = "ramen" | "sushi" | "pasta" | "pizza";
 
 type WorldwideRestaurant = {
   id: string;
@@ -41,16 +36,30 @@ type WorldwideRestaurant = {
   openStreetMapUrl: string;
 };
 
+type GroupMember = {
+  id: string;
+  name: string;
+  email: string;
+  role: "owner" | "member";
+};
+
+type DiningGroup = {
+  id: string;
+  name: string;
+  members: GroupMember[];
+  restaurants: Restaurant[];
+};
+
 const STORAGE_KEY = "bordet:preview-restaurants:v2";
 const LEGACY_STORAGE_KEY = "bordet:preview-restaurants:v1";
 
 const starterRestaurants: Restaurant[] = [
-  { id: 1, name: "Bar Amour", cuisine: "French · Wine bar", neighborhood: "Grünerløkka", note: "The tiny place Maya keeps talking about", status: "Want to try", color: "from-rose-200 via-orange-100 to-amber-50", symbol: "🍷", art: "pasta" },
-  { id: 2, name: "Hrimnir Ramen", cuisine: "Japanese · Ramen", neighborhood: "Vulkan", note: "Go on a cold evening", status: "Been there", rating: 5, color: "from-amber-200 via-orange-100 to-yellow-50", symbol: "🍜", art: "ramen" },
-  { id: 3, name: "Smalhans", cuisine: "Nordic · Seasonal", neighborhood: "St. Hanshaugen", note: "Book the sharing menu", status: "Want to try", color: "from-lime-200 via-emerald-100 to-stone-50", symbol: "🥬", art: "pasta" },
-  { id: 4, name: "Little Saigon", cuisine: "Vietnamese · Casual", neighborhood: "Tøyen", note: "Our favorite after-work pho", status: "Been there", rating: 5, color: "from-sky-200 via-cyan-100 to-stone-50", symbol: "🍲", art: "sushi" },
-  { id: 5, name: "Betong", cuisine: "Pizza · Natural wine", neighborhood: "Tøyen", note: "Try the seasonal special", status: "Want to try", color: "from-orange-200 via-red-100 to-stone-50", symbol: "🍕", art: "pizza" },
-  { id: 6, name: "Kolonialen", cuisine: "European · Bistro", neighborhood: "Bislett", note: "A lovely long-lunch spot", status: "Been there", rating: 4, color: "from-violet-200 via-rose-100 to-stone-50", symbol: "🍽️", art: "pasta" },
+  { id: 1, name: "Bar Amour", cuisine: "French · Wine bar", neighborhood: "Grünerløkka", note: "The tiny place Maya keeps talking about", status: "Want to try", color: "from-rose-200 via-orange-100 to-amber-50", symbol: "🍷" },
+  { id: 2, name: "Hrimnir Ramen", cuisine: "Japanese · Ramen", neighborhood: "Vulkan", note: "Go on a cold evening", status: "Been there", rating: 5, color: "from-amber-200 via-orange-100 to-yellow-50", symbol: "🍜" },
+  { id: 3, name: "Smalhans", cuisine: "Nordic · Seasonal", neighborhood: "St. Hanshaugen", note: "Book the sharing menu", status: "Want to try", color: "from-lime-200 via-emerald-100 to-stone-50", symbol: "🥬" },
+  { id: 4, name: "Little Saigon", cuisine: "Vietnamese · Casual", neighborhood: "Tøyen", note: "Our favorite after-work pho", status: "Been there", rating: 5, color: "from-sky-200 via-cyan-100 to-stone-50", symbol: "🍲" },
+  { id: 5, name: "Betong", cuisine: "Pizza · Natural wine", neighborhood: "Tøyen", note: "Try the seasonal special", status: "Want to try", color: "from-orange-200 via-red-100 to-stone-50", symbol: "🍕" },
+  { id: 6, name: "Kolonialen", cuisine: "European · Bistro", neighborhood: "Bislett", note: "A lovely long-lunch spot", status: "Been there", rating: 4, color: "from-violet-200 via-rose-100 to-stone-50", symbol: "🍽️" },
 ];
 
 const filters = ["Everything", "Want to try", "Been there"] as const;
@@ -58,6 +67,7 @@ type Filter = (typeof filters)[number];
 type Language = "en" | "nb";
 
 const PROFILE_STORAGE_KEY = "bordet:profile:v1";
+const GROUPS_STORAGE_KEY = "bordet:groups:v1";
 
 const messages = {
   en: {
@@ -129,6 +139,40 @@ const messages = {
     mapAttribution: "Place data ©",
     mapIncomplete: "Search results may be incomplete.",
     localOnly: "Saved on this browser · Not shared across devices or with a group.",
+    myRestaurants: "My restaurants",
+    yourGroups: "Your groups",
+    createGroup: "Create a group",
+    noGroups: "Your group lists will appear here.",
+    groupPageTitle: (name: string) => name,
+    groupPageDescription: "A shared shortlist for the next great dinner.",
+    sharedList: "Shared restaurant list",
+    createGroupTitle: "Start a group list",
+    createGroupIntro: "Give your dinner group a name. You can add friends next.",
+    groupName: "Group name",
+    groupNamePlaceholder: "e.g. Friday dinner club",
+    addFriend: "Add a friend",
+    addFriends: "Add friends",
+    friendName: "Friend’s name",
+    friendEmail: "Email address",
+    inviteToGroup: "Add to group",
+    members: "Members",
+    noMembers: "No other members yet",
+    memberPending: "Added in this preview",
+    groupPreviewNote: "Preview mode: groups, member profiles, and restaurant lists are saved only in this browser. Friend invitations and live sharing need account setup.",
+    profile: "Profile",
+    owner: "Owner",
+    member: "Member",
+    addedPlaces: "Places in this group",
+    profilePreview: "Profile preview",
+    cancel: "Cancel",
+    create: "Create group",
+    currentGroup: "Current group",
+    removeMember: "Remove member",
+    saveToGroup: "Add to group list",
+    savedToGroup: "On group list",
+    friendAlreadyAdded: "This email is already in the group.",
+    groupEmptyTitle: "Your group list is ready",
+    groupEmptyDescription: "Search for a restaurant or add a place to start planning together.",
   },
   nb: {
     appLoading: "Laster inn din side…",
@@ -199,6 +243,40 @@ const messages = {
     mapAttribution: "Stedsdata ©",
     mapIncomplete: "Søkeresultatene kan være ufullstendige.",
     localOnly: "Lagret i denne nettleseren · Deles ikke mellom enheter eller med en gruppe.",
+    myRestaurants: "Mine restauranter",
+    yourGroups: "Gruppene dine",
+    createGroup: "Opprett gruppe",
+    noGroups: "Gruppenes restaurantlister vises her.",
+    groupPageTitle: (name: string) => name,
+    groupPageDescription: "En felles liste for neste gode middag.",
+    sharedList: "Felles restaurantliste",
+    createGroupTitle: "Start en gruppeliste",
+    createGroupIntro: "Gi middagsgruppen et navn. Du kan legge til venner etterpå.",
+    groupName: "Gruppenavn",
+    groupNamePlaceholder: "f.eks. Fredagsgjengen",
+    addFriend: "Legg til en venn",
+    addFriends: "Legg til venner",
+    friendName: "Navn på venn",
+    friendEmail: "E-postadresse",
+    inviteToGroup: "Legg til i gruppen",
+    members: "Medlemmer",
+    noMembers: "Ingen andre medlemmer ennå",
+    memberPending: "Lagt til i forhåndsvisningen",
+    groupPreviewNote: "Forhåndsvisning: grupper, medlemsprofiler og restaurantlister lagres bare i denne nettleseren. Kontoer må settes opp for å invitere venner og dele live.",
+    profile: "Profil",
+    owner: "Eier",
+    member: "Medlem",
+    addedPlaces: "Steder i gruppen",
+    profilePreview: "Profilforhåndsvisning",
+    cancel: "Avbryt",
+    create: "Opprett gruppe",
+    currentGroup: "Aktiv gruppe",
+    removeMember: "Fjern medlem",
+    saveToGroup: "Legg til på gruppelisten",
+    savedToGroup: "På gruppelisten",
+    friendAlreadyAdded: "Denne e-postadressen er allerede i gruppen.",
+    groupEmptyTitle: "Gruppelisten er klar",
+    groupEmptyDescription: "Søk etter en restaurant eller legg til et sted for å planlegge sammen.",
   },
 } as const;
 
@@ -209,6 +287,16 @@ export default function Home() {
   const [profileReady, setProfileReady] = useState(false);
   const [restaurants, setRestaurants] = useState(starterRestaurants);
   const [storageReady, setStorageReady] = useState(false);
+  const [groups, setGroups] = useState<DiningGroup[]>([]);
+  const [groupsReady, setGroupsReady] = useState(false);
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [groupDraft, setGroupDraft] = useState("");
+  const [friendNameDraft, setFriendNameDraft] = useState("");
+  const [friendEmailDraft, setFriendEmailDraft] = useState("");
+  const [friendError, setFriendError] = useState("");
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [showAddFriend, setShowAddFriend] = useState(false);
+  const [selectedProfile, setSelectedProfile] = useState<GroupMember | null>(null);
   const [filter, setFilter] = useState<Filter>("Everything");
   const [query, setQuery] = useState("");
   const [searchMode, setSearchMode] = useState<"list" | "world">("list");
@@ -221,6 +309,8 @@ export default function Home() {
   const [neighborhood, setNeighborhood] = useState("");
   const [note, setNote] = useState("");
   const t = messages[language];
+  const activeGroup = groups.find((group) => group.id === activeGroupId) ?? null;
+  const activeRestaurants = activeGroup?.restaurants ?? restaurants;
 
   useEffect(() => {
     try {
@@ -290,6 +380,29 @@ export default function Home() {
   }, [restaurants, storageReady]);
 
   useEffect(() => {
+    try {
+      const savedGroups = window.localStorage.getItem(GROUPS_STORAGE_KEY);
+      if (savedGroups) {
+        const parsed: unknown = JSON.parse(savedGroups);
+        if (Array.isArray(parsed) && parsed.every(isDiningGroup)) setGroups(parsed);
+      }
+    } catch {
+      // Keep group preview usable if browser storage is unavailable.
+    } finally {
+      setGroupsReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!groupsReady) return;
+    try {
+      window.localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(groups));
+    } catch {
+      // Group changes remain available for this session if storage is blocked or full.
+    }
+  }, [groups, groupsReady]);
+
+  useEffect(() => {
     if (searchMode !== "world" || query.trim().length < 2) {
       setWorldResults([]);
       setWorldError("");
@@ -322,7 +435,7 @@ export default function Home() {
 
   const visibleRestaurants = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return restaurants.filter((restaurant) => {
+    return activeRestaurants.filter((restaurant) => {
       const matchesFilter = filter === "Everything" || restaurant.status === filter;
       const matchesQuery =
         !normalizedQuery ||
@@ -331,13 +444,23 @@ export default function Home() {
           .includes(normalizedQuery);
       return matchesFilter && matchesQuery;
     });
-  }, [filter, query, restaurants]);
+  }, [activeRestaurants, filter, query]);
+
+  function updateActiveRestaurants(update: (current: Restaurant[]) => Restaurant[]) {
+    if (activeGroupId) {
+      setGroups((current) => current.map((group) => group.id === activeGroupId
+        ? { ...group, restaurants: update(group.restaurants) }
+        : group));
+      return;
+    }
+    setRestaurants(update);
+  }
 
   function addRestaurant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) return;
-    setRestaurants((current) => [
+    updateActiveRestaurants((current) => [
       {
         id: Date.now(),
         name: trimmedName,
@@ -347,7 +470,6 @@ export default function Home() {
         status: "Want to try",
         color: "from-amber-100 via-orange-50 to-stone-50",
         symbol: "✨",
-        art: getFoodArt(`${cuisine} ${trimmedName}`),
       },
       ...current,
     ]);
@@ -367,11 +489,11 @@ export default function Home() {
   }
 
   function updateRestaurant(id: Restaurant["id"], update: (restaurant: Restaurant) => Restaurant) {
-    setRestaurants((current) => current.map((restaurant) => restaurant.id === id ? update(restaurant) : restaurant));
+    updateActiveRestaurants((current) => current.map((restaurant) => restaurant.id === id ? update(restaurant) : restaurant));
   }
 
   function saveWorldRestaurant(result: WorldwideRestaurant) {
-    setRestaurants((current) => {
+    updateActiveRestaurants((current) => {
       if (current.some((restaurant) => restaurant.id === result.id)) return current;
       return [{
         id: result.id,
@@ -382,12 +504,56 @@ export default function Home() {
         status: "Want to try",
         color: "from-amber-100 via-orange-50 to-stone-50",
         symbol: "🍽️",
-        art: getFoodArt(`${result.cuisine} ${result.name}`),
       }, ...current];
     });
   }
 
-  const ratedRestaurants = restaurants.filter((restaurant) => restaurant.status === "Been there" && restaurant.rating !== undefined);
+  function createGroup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleanName = groupDraft.trim();
+    if (!cleanName || !displayName) return;
+    const newGroup: DiningGroup = {
+      id: createLocalId(),
+      name: cleanName.slice(0, 60),
+      members: [{ id: "owner", name: displayName, email: "", role: "owner" }],
+      restaurants: [],
+    };
+    setGroups((current) => [newGroup, ...current]);
+    setActiveGroupId(newGroup.id);
+    setGroupDraft("");
+    setShowCreateGroup(false);
+    setSearchMode("list");
+    setFilter("Everything");
+  }
+
+  function addFriend(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeGroup) return;
+    const cleanName = friendNameDraft.trim();
+    const cleanEmail = friendEmailDraft.trim().toLowerCase();
+    if (!cleanName || !cleanEmail) return;
+    if (activeGroup.members.some((member) => member.email.toLowerCase() === cleanEmail)) {
+      setFriendError(t.friendAlreadyAdded);
+      return;
+    }
+    setGroups((current) => current.map((group) => group.id === activeGroup.id
+      ? { ...group, members: [...group.members, { id: createLocalId(), name: cleanName.slice(0, 60), email: cleanEmail, role: "member" }] }
+      : group));
+    setFriendNameDraft("");
+    setFriendEmailDraft("");
+    setFriendError("");
+    setShowAddFriend(false);
+  }
+
+  function removeFriend(memberId: string) {
+    if (!activeGroup) return;
+    setGroups((current) => current.map((group) => group.id === activeGroup.id
+      ? { ...group, members: group.members.filter((member) => member.id !== memberId) }
+      : group));
+    setSelectedProfile(null);
+  }
+
+  const ratedRestaurants = activeRestaurants.filter((restaurant) => restaurant.status === "Been there" && restaurant.rating !== undefined);
   const averageRating = ratedRestaurants.length
     ? (ratedRestaurants.reduce((sum, restaurant) => sum + (restaurant.rating ?? 0), 0) / ratedRestaurants.length).toFixed(1)
     : "—";
@@ -403,20 +569,20 @@ export default function Home() {
 
   if (!displayName) {
     return (
-      <main className="min-h-screen bg-[#f5f0e8] px-5 py-6 text-[#302923] sm:px-8">
+      <main className="min-h-screen bg-[#f4f5f3] px-5 py-6 text-[#202b28] sm:px-8">
         <div className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-[1080px] flex-col">
           <header className="flex items-center justify-between">
-            <a href="#home" className="flex items-center gap-2.5 text-xl font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#c45b41] text-white"><Utensils size={18} /></span> bordet<span className="-ml-2 text-[#c45b41]">.</span></a>
-            <div className="sm:hidden"><LanguagePicker language={language} onChange={setLanguage} /></div>
+            <a href="#home" className="flex items-center gap-2.5 text-xl font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#315b4c] text-white"><Utensils size={18} /></span> bordet<span className="-ml-2 text-[#315b4c]">.</span></a>
+            <LanguagePicker language={language} onChange={setLanguage} />
           </header>
           <div className="flex flex-1 items-center justify-center py-12">
-            <form onSubmit={saveProfile} className="w-full max-w-md rounded-[28px] border border-[#ebe8e0] bg-[#fffdf8] p-7 shadow-[0_24px_70px_-45px_rgba(48,43,35,.35)] sm:p-10">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fbf1d9] text-[#bd8420]"><Sparkles size={22} /></div>
-              <h1 className="mt-6 text-3xl font-semibold tracking-[-.04em]">{t.welcomeTitle}</h1>
+            <form onSubmit={saveProfile} className="w-full max-w-md rounded-2xl border border-[#e1e5e1] bg-white p-7 shadow-[0_18px_50px_-42px_rgba(27,43,36,.5)] sm:p-10">
+              <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#55766a]">Bordet</p>
+              <h1 className="mt-4 text-3xl font-semibold tracking-[-.035em]">{t.welcomeTitle}</h1>
               <p className="mt-2 text-sm leading-6 text-[#858178]">{t.welcomeIntro}</p>
               <label htmlFor="profile-name" className="mt-7 block text-sm font-medium">{t.yourName}</label>
-              <input id="profile-name" autoFocus required pattern=".*\S.*" maxLength={40} autoComplete="given-name" value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} placeholder={t.namePlaceholder} className="mt-2 h-12 w-full rounded-xl border border-[#e7ddd1] bg-white px-3 text-sm outline-none transition focus:border-[#c45b41] focus:ring-4 focus:ring-[#c45b41]/10" />
-              <button type="submit" className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#c45b41] px-4 text-sm font-semibold text-white transition hover:bg-[#a94a36] focus:outline-none focus:ring-4 focus:ring-[#c45b41]/20">{t.continue}<ArrowRight size={16} /></button>
+              <input id="profile-name" autoFocus required pattern=".*\S.*" maxLength={40} autoComplete="given-name" value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} placeholder={t.namePlaceholder} className="mt-2 h-12 w-full rounded-lg border border-[#dfe4e0] bg-white px-3 text-sm outline-none transition focus:border-[#55766a] focus:ring-4 focus:ring-[#55766a]/10" />
+              <button type="submit" className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#315b4c] px-4 text-sm font-semibold text-white transition hover:bg-[#25483b] focus:outline-none focus:ring-4 focus:ring-[#315b4c]/20">{t.continue}<ArrowRight size={16} /></button>
               <p className="mt-5 text-center text-xs leading-5 text-[#9c988f]">{t.profileStored}</p>
             </form>
           </div>
@@ -426,156 +592,129 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f5f0e8] text-[#302923]">
-      <div className="mx-auto flex min-h-screen max-w-[1440px]">
-        <aside className="hidden w-[248px] shrink-0 flex-col border-r border-[#e7ddd1] bg-[#faf6ee] px-6 py-7 lg:flex">
-          <a href="#home" className="flex items-center gap-2.5 text-xl font-semibold tracking-tight">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#c45b41] text-white"><Utensils size={18} strokeWidth={2.3} /></span>
-            bordet<span className="text-[#c45b41]">.</span>
-          </a>
-          <div className="mt-12">
-            <p className="px-3 text-[10px] font-semibold uppercase tracking-[.17em] text-[#a5a198]">{t.yourSpace}</p>
-            <button className="mt-3 flex w-full items-center gap-3 rounded-xl bg-[#f0eee8] px-3 py-3 text-left text-sm font-medium">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fffdf8] text-[#c45b41]"><Utensils size={16} /></span>
-              {t.dinnerClub} <ChevronDown className="ml-auto text-[#89867e]" size={15} />
-            </button>
+    <main className="min-h-screen bg-[#f4f5f3] text-[#202b28]">
+      <div className="mx-auto flex min-h-screen max-w-[1600px]">
+        <aside className="hidden w-[264px] shrink-0 flex-col border-r border-[#e2e6e2] bg-white px-5 py-6 lg:flex">
+          <a href="#home" className="flex items-center gap-2.5 px-2 text-xl font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#315b4c] text-white"><Utensils size={18} /></span> bordet<span className="-ml-2 text-[#315b4c]">.</span></a>
+          <div className="mt-10">
+            <p className="px-3 text-[10px] font-semibold uppercase tracking-[.16em] text-[#8c9690]">{t.menu}</p>
+            <button type="button" onClick={() => { setActiveGroupId(null); setSearchMode("list"); setQuery(""); }} className={`mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${!activeGroup ? "bg-[#edf3ef] text-[#315b4c]" : "text-[#525e58] hover:bg-[#f4f6f4]"}`}><Utensils size={17} />{t.myRestaurants}<span className="ml-auto text-xs text-[#8c9690]">{restaurants.length}</span></button>
           </div>
-          <nav className="mt-8 space-y-1 text-sm">
-            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[.17em] text-[#a5a198]">{t.menu}</p>
-            <a href="#restaurants" className="flex items-center gap-3 rounded-xl bg-[#c45b41]/10 px-3 py-2.5 font-medium text-[#a94a36]"><Compass size={17} /> {t.restaurants} <span className="ml-auto text-xs">{restaurants.length}</span></a>
-            <a href="#up-next" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[#77746d] hover:bg-[#f0eee8]"><CalendarDays size={17} /> {t.planNight}</a>
-          </nav>
-          <div className="mt-auto rounded-2xl border border-[#ebe7dd] bg-[#fffdf8] p-4">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fbf1d9] text-[#bd8420]"><Sparkles size={17} /></div>
-            <p className="mt-3 text-sm font-semibold">{t.goodFoodPeople}</p>
-            <p className="mt-1 text-xs leading-5 text-[#868279]">{t.keepPlaces}</p>
-            <button onClick={() => setShowForm(true)} className="mt-3 flex items-center gap-1 text-xs font-semibold text-[#a94a36]">{t.addPlace} <ArrowRight size={13} /></button>
+          <div className="mt-8">
+            <div className="flex items-center justify-between px-3"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#8c9690]">{t.yourGroups}</p><button type="button" onClick={() => setShowCreateGroup(true)} aria-label={t.createGroup} title={t.createGroup} className="rounded-md p-1 text-[#66746d] hover:bg-[#edf3ef] hover:text-[#315b4c]"><Plus size={16} /></button></div>
+            <div className="mt-2 space-y-1">
+              {groups.map((group) => <button key={group.id} type="button" onClick={() => { setActiveGroupId(group.id); setSearchMode("list"); setQuery(""); }} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm ${activeGroupId === group.id ? "bg-[#edf3ef] font-medium text-[#315b4c]" : "text-[#525e58] hover:bg-[#f4f6f4]"}`}><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#e3e7e3] bg-white text-[11px] font-semibold text-[#55766a]">{getInitials(group.name)}</span><span className="min-w-0 flex-1 truncate">{group.name}</span><span className="text-xs text-[#8c9690]">{group.restaurants.length}</span></button>)}
+              {groups.length === 0 && <p className="px-3 py-2 text-xs leading-5 text-[#8c9690]">{t.noGroups}</p>}
+            </div>
+            <button type="button" onClick={() => setShowCreateGroup(true)} className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#55766a] hover:bg-[#f4f6f4]"><Plus size={15} />{t.createGroup}</button>
+          </div>
+          <div className="mt-auto border-t border-[#edf0ed] pt-4">
+            <button type="button" onClick={() => setSelectedProfile({ id: "owner", name: displayName, email: "", role: "owner" })} className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-[#f4f6f4]"><Avatar name={displayName} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{displayName}</span><span className="block text-xs text-[#8c9690]">{t.profile}</span></span><ChevronDown size={15} className="text-[#8c9690]" /></button>
+            <p className="px-2 pt-3 text-[11px] leading-5 text-[#8c9690]">{t.localOnly}</p>
           </div>
         </aside>
 
-        <section id="home" className="min-w-0 flex-1 px-5 pb-12 pt-5 sm:px-8 lg:px-12 lg:pt-8">
-          <header className="flex items-center justify-between border-b border-[#e7ddd1] pb-4 lg:hidden">
-            <a href="#home" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#c45b41] text-white"><Utensils size={16} /></span> bordet<span className="-ml-2 text-[#c45b41]">.</span></a>
-            <LanguagePicker language={language} onChange={setLanguage} />
+        <section id="home" className="min-w-0 flex-1 px-5 pb-12 sm:px-8 lg:px-12">
+          <header className="flex items-center justify-between border-b border-[#e2e6e2] py-4 lg:py-5">
+            <a href="#home" className="flex items-center gap-2 text-lg font-semibold tracking-tight lg:hidden"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#315b4c] text-white"><Utensils size={16} /></span> bordet<span className="-ml-2 text-[#315b4c]">.</span></a>
+            <p className="hidden text-xs text-[#7d8982] lg:block">{t.yourSpace} <span className="px-1.5">/</span> <span className="font-medium text-[#394740]">{activeGroup?.name ?? t.myRestaurants}</span></p>
+            <div className="flex items-center gap-3"><LanguagePicker language={language} onChange={setLanguage} /><button type="button" onClick={() => setSelectedProfile({ id: "owner", name: displayName, email: "", role: "owner" })} aria-label={t.profile} className="rounded-full ring-2 ring-transparent transition hover:ring-[#dce7e0]"><Avatar name={displayName} /></button></div>
           </header>
 
-          <div className="mx-auto max-w-[1050px]">
-            <div className="relative mb-9 mt-7 overflow-hidden rounded-[28px] border border-[#ead7c7] bg-[#f0e0d1] shadow-[0_18px_50px_-36px_rgba(90,55,38,.38)] sm:mt-10">
-              <div className="grid sm:min-h-[270px] sm:grid-cols-[1.05fr_.95fr]">
-                <div className="relative z-10 px-6 py-6 sm:px-8 sm:py-8">
-                  <div className="hidden items-center justify-between gap-4 sm:flex">
-                    <p className="text-xs font-medium text-[#76685e]">{t.dinnerClub} <span className="mx-1.5">/</span> {t.restaurants}</p>
-                    <LanguagePicker language={language} onChange={setLanguage} />
-                  </div>
-                  <p className="text-xs font-medium text-[#76685e] sm:hidden">{t.dinnerClub} <span className="mx-1.5">/</span> {t.restaurants}</p>
-                  <h1 className="mt-3 max-w-lg text-[32px] font-semibold leading-tight tracking-[-.04em] text-[#302923] sm:mt-7 sm:text-[40px]">{t.greeting(displayName)}</h1>
-                  <p className="mt-2 max-w-md text-sm leading-6 text-[#76685e] sm:text-base">{t.heroSubtitle}</p>
-                  <button onClick={() => setShowForm(true)} className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#c45b41] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#a94a36] focus:outline-none focus:ring-4 focus:ring-[#c45b41]/20"><Plus size={17} /> {t.addRestaurant}</button>
-                </div>
-                <div className="relative hidden min-h-[260px] sm:block">
-                  <Image src="/bordet-dinner-table.webp" alt="" aria-hidden priority fill sizes="(max-width: 1200px) 45vw, 500px" className="pointer-events-none object-contain object-right-bottom" />
-                </div>
-                <div className="relative h-[170px] sm:hidden">
-                  <Image src="/bordet-dinner-table.webp" alt="" aria-hidden priority fill sizes="100vw" className="pointer-events-none object-contain object-center" />
-                </div>
+          <div className="mx-auto max-w-[1120px]">
+            <div className="mt-7 flex flex-wrap items-end justify-between gap-4 border-b border-[#e2e6e2] pb-6 sm:mt-10">
+              <div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#55766a]">{activeGroup ? t.currentGroup : t.myRestaurants}</p><h1 className="mt-2 text-3xl font-semibold tracking-[-.035em] sm:text-[36px]">{activeGroup ? t.groupPageTitle(activeGroup.name) : t.greeting(displayName)}</h1><p className="mt-2 text-sm leading-6 text-[#748078]">{activeGroup ? t.groupPageDescription : t.heroSubtitle}</p></div>
+              <div className="flex flex-wrap gap-2">{activeGroup && <button type="button" onClick={() => { setFriendError(""); setShowAddFriend(true); }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d7dfd9] bg-white px-3.5 text-sm font-medium text-[#42574d] hover:bg-[#f8faf8]"><Plus size={16} />{t.addFriend}</button>}<button type="button" onClick={() => setShowForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#315b4c] px-3.5 text-sm font-semibold text-white transition hover:bg-[#25483b]"><Plus size={16} />{t.addRestaurant}</button></div>
+            </div>
+
+            <div className="mt-4 flex gap-2 overflow-x-auto pb-1 lg:hidden">
+              <button type="button" onClick={() => { setActiveGroupId(null); setSearchMode("list"); }} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${!activeGroup ? "bg-[#315b4c] text-white" : "border border-[#dfe4e0] bg-white text-[#536159]"}`}>{t.myRestaurants}</button>
+              {groups.map((group) => <button key={group.id} type="button" onClick={() => { setActiveGroupId(group.id); setSearchMode("list"); }} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${activeGroupId === group.id ? "bg-[#315b4c] text-white" : "border border-[#dfe4e0] bg-white text-[#536159]"}`}>{group.name}</button>)}
+              <button type="button" onClick={() => setShowCreateGroup(true)} className="shrink-0 rounded-full border border-dashed border-[#bdc9c0] px-3 py-1.5 text-xs font-medium text-[#55766a]"><Plus size={13} className="mr-1 inline" />{t.createGroup}</button>
+            </div>
+
+            {activeGroup && <>
+              <div className="mt-5 rounded-lg border border-[#dfe7e1] bg-[#f8faf8] p-4 sm:flex sm:items-center sm:justify-between sm:gap-5"><div><p className="text-sm font-medium text-[#35483f]">{t.members} · {activeGroup.members.length}</p><p className="mt-1 text-xs leading-5 text-[#748078]">{t.groupPreviewNote}</p></div><div className="mt-3 flex items-center gap-2 sm:mt-0">{activeGroup.members.slice(0, 5).map((member) => <button key={member.id} type="button" onClick={() => setSelectedProfile(member)} title={member.name} aria-label={`${t.profile}: ${member.name}`} className="rounded-full ring-2 ring-white"><Avatar name={member.name} small /></button>)}<button type="button" onClick={() => { setFriendError(""); setShowAddFriend(true); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-[#aebdb2] bg-white text-[#55766a] hover:bg-[#edf3ef]" aria-label={t.addFriend}><Plus size={15} /></button></div></div>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-[#e2e6e2] bg-white p-4"><p className="text-[11px] font-semibold uppercase tracking-[.1em] text-[#87928b]">{t.members}</p><div className="mt-3 flex flex-wrap gap-2">{activeGroup.members.map((member) => <button key={member.id} type="button" onClick={() => setSelectedProfile(member)} className="flex items-center gap-2 rounded-full border border-[#e7ebe7] bg-[#fafbfa] py-1 pl-1 pr-3 text-xs font-medium text-[#46544c] hover:bg-[#f2f6f3]"><Avatar name={member.name} small />{member.name}{member.role === "owner" && <Crown size={12} aria-hidden="true" className="text-[#a0803a]" />}</button>)}</div></div>
+                <div className="rounded-lg border border-[#e2e6e2] bg-white p-4"><p className="text-[11px] font-semibold uppercase tracking-[.1em] text-[#87928b]">{t.sharedList}</p><p className="mt-2 text-2xl font-semibold tracking-tight">{activeGroup.restaurants.length}<span className="ml-2 text-sm font-normal text-[#87928b]">{t.places}</span></p></div>
               </div>
+            </>}
+
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <StatCard label={t.onList} value={activeRestaurants.length} suffix={t.places} />
+              <StatCard label={activeGroup ? t.members : t.stillToExplore} value={activeGroup ? activeGroup.members.length : activeRestaurants.filter((item) => item.status === "Want to try").length} suffix={activeGroup ? t.members.toLowerCase() : t.savedForLater} />
+              <div id="up-next" className="rounded-lg border border-[#e2e6e2] bg-white p-4"><p className="text-xs font-medium text-[#7d8982]">{t.yourAverage}</p><p className="mt-2 flex items-center gap-1.5 text-2xl font-semibold tracking-tight"><Star className="fill-[#bf9850] text-[#bf9850]" size={18} />{averageRating}<span className="ml-1 text-xs font-normal text-[#87928b]">{t.fromRatings.replace("{count}", String(ratedRestaurants.length))}</span></p></div>
             </div>
 
-            <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl border border-[#ebe8e0] bg-[#fffdf8] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">{t.onList}</p><p className="mt-2 text-2xl font-semibold tracking-tight">{restaurants.length}<span className="ml-2 text-sm font-normal text-[#9c988f]">{t.places}</span></p></div>
-              <div className="rounded-2xl border border-[#ebe8e0] bg-[#fffdf8] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">{t.stillToExplore}</p><p className="mt-2 text-2xl font-semibold tracking-tight">{restaurants.filter((item) => item.status === "Want to try").length}<span className="ml-2 text-sm font-normal text-[#9c988f]">{t.savedForLater}</span></p></div>
-              <div id="up-next" className="rounded-2xl border border-[#ebe8e0] bg-[#fffdf8] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">{t.yourAverage}</p><p className="mt-2 flex items-center gap-1.5 text-2xl font-semibold tracking-tight"><Star className="fill-[#e8a83e] text-[#e8a83e]" size={19} /> {averageRating}<span className="ml-1 text-sm font-normal text-[#9c988f]">{t.fromRatings.replace("{count}", String(ratedRestaurants.length))}</span></p></div>
-            </div>
-
-            <div className="mb-4 flex items-center gap-1 rounded-xl bg-[#eeece6] p-1 sm:w-fit" role="group" aria-label={t.searchScope}>
-              <button type="button" aria-pressed={searchMode === "list"} onClick={() => { setSearchMode("list"); setQuery(""); }} className={`rounded-lg px-3 py-2 text-xs font-medium transition ${searchMode === "list" ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>{t.myList}</button>
-              <button type="button" aria-pressed={searchMode === "world"} onClick={() => { setSearchMode("world"); setQuery(""); }} className={`rounded-lg px-3 py-2 text-xs font-medium transition ${searchMode === "world" ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>{t.findWorldwide}</button>
-            </div>
-
-            <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-              {searchMode === "list" ? (
-                <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-[#eeece6] p-1" role="group" aria-label={t.filterRestaurants}>
-                  {filters.map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition ${filter === item ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>{filterLabels[item]}</button>)}
-                </div>
-              ) : <p className="text-xs text-[#89867e]">{t.worldSearchHint}</p>}
-              <div className="flex gap-2">
-                <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#e7ddd1] bg-[#fffdf8] px-3 sm:w-72 sm:flex-none"><Search size={16} className="shrink-0 text-[#99958c]" /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={searchMode === "world" ? t.searchWorldLabel : t.searchListLabel} placeholder={searchMode === "world" ? t.worldPlaceholder : t.listPlaceholder} className="w-full bg-transparent text-sm outline-none placeholder:text-[#aaa69c]" /></label>
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e6e2] pb-4">
+              <div className="flex items-center gap-1 rounded-lg bg-[#e9ede9] p-1" role="group" aria-label={t.searchScope}>
+                <button type="button" aria-pressed={searchMode === "list"} onClick={() => { setSearchMode("list"); setQuery(""); }} className={`rounded-md px-3 py-2 text-xs font-medium transition ${searchMode === "list" ? "bg-white text-[#26342d] shadow-sm" : "text-[#68756d] hover:text-[#26342d]"}`}>{activeGroup ? t.sharedList : t.myList}</button>
+                <button type="button" aria-pressed={searchMode === "world"} onClick={() => { setSearchMode("world"); setQuery(""); }} className={`rounded-md px-3 py-2 text-xs font-medium transition ${searchMode === "world" ? "bg-white text-[#26342d] shadow-sm" : "text-[#68756d] hover:text-[#26342d]"}`}>{t.findWorldwide}</button>
               </div>
+              <label className="flex h-10 w-full items-center gap-2 rounded-lg border border-[#dfe4e0] bg-white px-3 sm:w-72"><Search size={16} className="shrink-0 text-[#89958e]" /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={searchMode === "world" ? t.searchWorldLabel : t.searchListLabel} placeholder={searchMode === "world" ? t.worldPlaceholder : t.listPlaceholder} className="w-full bg-transparent text-sm outline-none placeholder:text-[#a2aaa5]" /></label>
             </div>
 
-            {showForm && <form onSubmit={addRestaurant} className="mb-5 rounded-2xl border border-[#f0c4b5] bg-[#fffdf8] p-4 shadow-sm sm:p-5">
-              <div className="mb-4 flex items-center justify-between"><div><p className="font-semibold">{t.addToYourList}</p><p className="mt-1 text-xs text-[#89867e]">{t.savedBrowserNotShared}</p></div><button type="button" onClick={() => setShowForm(false)} aria-label={t.close} className="rounded-lg p-2 text-[#89867e] hover:bg-[#f3f1ec]"><X size={17} /></button></div>
-              <div className="grid gap-3 sm:grid-cols-2"><input autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-xl border border-[#e7ddd1] bg-white px-3 text-sm outline-none focus:border-[#c45b41]" /><input value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-xl border border-[#e7ddd1] bg-white px-3 text-sm outline-none focus:border-[#c45b41]" /><input value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-xl border border-[#e7ddd1] bg-white px-3 text-sm outline-none focus:border-[#c45b41]" /><input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.whyGo} className="h-11 rounded-xl border border-[#e7ddd1] bg-white px-3 text-sm outline-none focus:border-[#c45b41]" /><button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#c45b41] px-4 text-sm font-semibold text-white hover:bg-[#a94a36] sm:col-span-2"><Check size={16} /> {t.savePlace}</button></div>
+            <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              {searchMode === "list" ? <div className="flex items-center gap-1 overflow-x-auto rounded-lg bg-[#e9ede9] p-1" role="group" aria-label={t.filterRestaurants}>{filters.map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)} className={`shrink-0 rounded-md px-3 py-2 text-xs font-medium transition ${filter === item ? "bg-white text-[#26342d] shadow-sm" : "text-[#68756d] hover:text-[#26342d]"}`}>{filterLabels[item]}</button>)}</div> : <p className="text-xs text-[#7d8982]">{t.worldSearchHint}</p>}
+              {searchMode === "list" && <p className="text-xs text-[#87928b]">{visibleRestaurants.length} {t.places}</p>}
+            </div>
+
+            {showForm && <form onSubmit={addRestaurant} className="mt-4 rounded-lg border border-[#dfe4e0] bg-white p-4 sm:p-5">
+              <div className="mb-4 flex items-center justify-between"><div><p className="text-sm font-semibold">{activeGroup ? t.saveToGroup : t.addToYourList}</p><p className="mt-1 text-xs text-[#7d8982]">{activeGroup ? t.groupPreviewNote : t.savedBrowserNotShared}</p></div><button type="button" onClick={() => setShowForm(false)} aria-label={t.close} className="rounded-md p-2 text-[#7d8982] hover:bg-[#f2f5f2]"><X size={17} /></button></div>
+              <div className="grid gap-3 sm:grid-cols-2"><input autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-lg border border-[#dfe4e0] bg-white px-3 text-sm outline-none focus:border-[#55766a]" /><input value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-lg border border-[#dfe4e0] bg-white px-3 text-sm outline-none focus:border-[#55766a]" /><input value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-lg border border-[#dfe4e0] bg-white px-3 text-sm outline-none focus:border-[#55766a]" /><input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.whyGo} className="h-11 rounded-lg border border-[#dfe4e0] bg-white px-3 text-sm outline-none focus:border-[#55766a]" /><button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#315b4c] px-4 text-sm font-semibold text-white hover:bg-[#25483b] sm:col-span-2"><Check size={16} />{t.savePlace}</button></div>
             </form>}
 
-            <div id="restaurants" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {searchMode === "list" && visibleRestaurants.map((restaurant) => <article key={restaurant.id} className="group overflow-hidden rounded-2xl border border-[#eae7df] bg-[#fffdf8] transition hover:-translate-y-0.5 hover:shadow-[0_12px_35px_-20px_rgba(48,43,35,.3)]">
-                <div className={`relative flex h-36 items-center justify-center overflow-hidden bg-gradient-to-br ${restaurant.color}`}>
-                  <span className="absolute -right-5 -top-12 h-40 w-40 rounded-full border border-white/40" /><span className="absolute -bottom-16 -left-7 h-36 w-36 rounded-full border border-white/50" />
-                  <FoodIllustration art={restaurant.art ?? getFoodArt(`${restaurant.cuisine} ${restaurant.note}`)} />
-                  <span className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-white/85 text-[#4d7754]" : "bg-white/85 text-[#a96a36]"}`}>{restaurant.status === "Been there" ? t.beenThere : t.wantToTry}</span>
-                  {restaurant.rating && <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-[11px] font-semibold"><Star className="fill-[#e8a83e] text-[#e8a83e]" size={12} /> {restaurant.rating}</span>}
-                </div>
-                <div className="p-4">
-                  <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="truncate text-base font-semibold tracking-[-.02em]">{restaurant.name}</h2><p className="mt-1 text-xs text-[#89867e]">{restaurant.cuisine}</p></div></div>
-                  <div className="mt-4 flex items-center gap-1.5 text-xs text-[#89867e]"><MapPin size={13} className="text-[#c45b41]" /> {restaurant.neighborhood}</div>
-                  <p className="mt-3 truncate border-t border-[#f0eee9] pt-3 text-xs text-[#77746d]">“{restaurant.note}”</p>
-                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#f0eee9] pt-3">
-                    {restaurant.status === "Want to try" ? (
-                      <>
-                        <button onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Been there", rating: current.rating ?? 5 }))} className="rounded-lg bg-[#f1efe9] px-3 py-2 text-xs font-semibold text-[#5f5b52] transition hover:bg-[#e8e5dc]">{t.markVisited}</button>
-                        <button aria-label={`${t.remove} ${restaurant.name}`} title={t.remove} onClick={() => setRestaurants((current) => current.filter((item) => item.id !== restaurant.id))} className="rounded-lg p-2 text-[#89867e] hover:bg-[#f1efe9] hover:text-[#b3482a]"><X size={14} /></button>
-                      </>
-                    ) : (
-                      <>
-                        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-[#77746d]">{t.yourRating} <input aria-label={`${t.yourRating}: ${restaurant.name}`} type="range" min="1" max="6" step="1" value={restaurant.rating ?? 5} onChange={(event) => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: Number(event.target.value) }))} className="min-w-0 flex-1 accent-[#c45b41]" /></label>
-                        <span className="w-7 text-right text-xs font-semibold">{restaurant.rating ?? 5}/6</span>
-                        <button aria-label={`${t.moveBack}: ${restaurant.name}`} title={t.moveBack} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Want to try", rating: undefined }))} className="rounded-lg px-2 py-2 text-[11px] text-[#89867e] hover:bg-[#f1efe9]">{t.undo}</button>
-                        <button aria-label={`${t.remove} ${restaurant.name}`} title={t.remove} onClick={() => setRestaurants((current) => current.filter((item) => item.id !== restaurant.id))} className="rounded-lg p-2 text-[#89867e] hover:bg-[#f1efe9] hover:text-[#b3482a]"><X size={14} /></button>
-                      </>
-                    )}
-                  </div>
+            <div id="restaurants" className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {searchMode === "list" && visibleRestaurants.map((restaurant) => <article key={restaurant.id} className="rounded-lg border border-[#e2e6e2] bg-white p-4 transition hover:border-[#cbd8cf] hover:shadow-[0_8px_24px_-20px_rgba(25,49,36,.35)]">
+                <div className="flex items-center justify-between gap-3"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-[#edf4ee] text-[#446c4d]" : "bg-[#f6f1e6] text-[#856b37]"}`}>{restaurant.status === "Been there" ? t.beenThere : t.wantToTry}</span>{restaurant.rating && <span className="flex items-center gap-1 text-xs font-semibold text-[#46534c]"><Star size={13} className="fill-[#bf9850] text-[#bf9850]" />{restaurant.rating}/6</span>}</div>
+                <h2 className="mt-4 truncate text-[17px] font-semibold tracking-[-.02em]">{restaurant.name}</h2><p className="mt-1 text-xs text-[#77847c]">{restaurant.cuisine}</p>
+                <p className="mt-4 flex items-center gap-1.5 text-xs text-[#68756d]"><MapPin size={13} className="text-[#55766a]" />{restaurant.neighborhood}</p><p className="mt-3 min-h-8 border-t border-[#edf0ed] pt-3 text-xs leading-5 text-[#657169]">{restaurant.note}</p>
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#edf0ed] pt-3">
+                  {restaurant.status === "Want to try" ? <button type="button" onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Been there", rating: current.rating ?? 5 }))} className="rounded-md bg-[#edf3ef] px-3 py-2 text-xs font-semibold text-[#3d5b4c] hover:bg-[#e1ebe4]">{t.markVisited}</button> : <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-[#68756d]">{t.yourRating}<input aria-label={`${t.yourRating}: ${restaurant.name}`} type="range" min="1" max="6" step="1" value={restaurant.rating ?? 5} onChange={(event) => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: Number(event.target.value) }))} className="min-w-0 flex-1 accent-[#315b4c]" /><span className="w-7 text-right font-semibold text-[#35443b]">{restaurant.rating ?? 5}/6</span></label>}
+                  {restaurant.status === "Been there" && <button type="button" aria-label={`${t.moveBack}: ${restaurant.name}`} title={t.moveBack} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Want to try", rating: undefined }))} className="rounded-md px-2 py-2 text-[11px] text-[#7d8982] hover:bg-[#f2f5f2]">{t.undo}</button>}
+                  <button type="button" aria-label={`${t.remove} ${restaurant.name}`} title={t.remove} onClick={() => updateActiveRestaurants((current) => current.filter((item) => item.id !== restaurant.id))} className="rounded-md p-2 text-[#89958e] hover:bg-[#f7eeee] hover:text-[#a8483f]"><X size={14} /></button>
                 </div>
               </article>)}
             </div>
-            {searchMode === "list" && visibleRestaurants.length === 0 && <div className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdf8] py-16 text-center"><Search className="mx-auto text-[#aaa69c]" size={22} /><p className="mt-3 text-sm font-medium">{t.noPlaces}</p><p className="mt-1 text-xs text-[#89867e]">{t.tryAnotherSearch}</p></div>}
-            {searchMode === "world" && searchingWorld && <p role="status" className="col-span-full rounded-2xl border border-[#eae7df] bg-[#fffdf8] py-12 text-center text-sm text-[#77746d]">{t.searching}</p>}
-            {searchMode === "world" && worldError && <p role="alert" className="col-span-full rounded-2xl border border-[#eac9be] bg-[#fffdf8] py-12 text-center text-sm text-[#a14b35]">{worldError}</p>}
-            {searchMode === "world" && query.trim().length < 2 && <p className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdf8] py-12 text-center text-sm text-[#77746d]">{t.enterSearch}</p>}
-            {searchMode === "world" && query.trim().length >= 2 && !searchingWorld && !worldError && worldResults.length === 0 && <p className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdf8] py-12 text-center text-sm text-[#77746d]">{t.noWorldResults}</p>}
+            {searchMode === "list" && visibleRestaurants.length === 0 && <div className="mt-4 rounded-lg border border-dashed border-[#cad5cd] bg-white px-5 py-14 text-center"><Search className="mx-auto text-[#8d9991]" size={22} /><p className="mt-3 text-sm font-semibold">{activeGroup ? t.groupEmptyTitle : t.noPlaces}</p><p className="mt-1 text-xs text-[#7d8982]">{activeGroup ? t.groupEmptyDescription : t.tryAnotherSearch}</p><button type="button" onClick={() => setShowForm(true)} className="mt-4 rounded-lg bg-[#315b4c] px-3.5 py-2 text-xs font-semibold text-white">{t.addRestaurant}</button></div>}
+            {searchMode === "world" && searchingWorld && <p role="status" className="mt-4 rounded-lg border border-[#e2e6e2] bg-white py-12 text-center text-sm text-[#68756d]">{t.searching}</p>}
+            {searchMode === "world" && worldError && <p role="alert" className="mt-4 rounded-lg border border-[#ecd4d0] bg-white py-12 text-center text-sm text-[#a14b35]">{worldError}</p>}
+            {searchMode === "world" && query.trim().length < 2 && <p className="mt-4 rounded-lg border border-dashed border-[#cad5cd] bg-white py-12 text-center text-sm text-[#68756d]">{t.enterSearch}</p>}
+            {searchMode === "world" && query.trim().length >= 2 && !searchingWorld && !worldError && worldResults.length === 0 && <p className="mt-4 rounded-lg border border-dashed border-[#cad5cd] bg-white py-12 text-center text-sm text-[#68756d]">{t.noWorldResults}</p>}
             {searchMode === "world" && worldResults.map((result) => {
-              const saved = restaurants.some((restaurant) => restaurant.id === result.id);
-              return <article key={result.id} className="overflow-hidden rounded-2xl border border-[#eae7df] bg-[#fffdf8]">
-                <div className="flex h-32 items-center justify-center bg-gradient-to-br from-amber-100 via-orange-50 to-stone-50"><FoodIllustration art={getFoodArt(result.cuisine)} /></div>
-                <div className="p-4"><h2 className="truncate text-base font-semibold">{result.name}</h2><p className="mt-1 text-xs text-[#89867e]">{result.cuisine}</p><p className="mt-3 flex items-start gap-1.5 text-xs text-[#77746d]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#c45b41]" /> {[result.neighborhood, result.country].filter(Boolean).join(", ") || t.addressMissing}</p><div className="mt-4 flex items-center justify-between border-t border-[#f0eee9] pt-3"><button disabled={saved} onClick={() => saveWorldRestaurant(result)} className="rounded-lg bg-[#f1efe9] px-3 py-2 text-xs font-semibold text-[#5f5b52] disabled:cursor-default disabled:opacity-60">{saved ? t.savedToList : t.saveToList}</button><a href={result.openStreetMapUrl} target="_blank" rel="noreferrer" className="text-xs text-[#89867e] underline decoration-[#c9c4b8] underline-offset-4">{t.openStreetMap}</a></div></div>
-              </article>;
+              const saved = activeRestaurants.some((restaurant) => restaurant.id === result.id);
+              return <article key={result.id} className="mt-4 rounded-lg border border-[#e2e6e2] bg-white p-4"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#87928b]">OpenStreetMap</p><h2 className="mt-3 truncate text-[17px] font-semibold">{result.name}</h2><p className="mt-1 text-xs text-[#77847c]">{result.cuisine}</p><p className="mt-4 flex items-start gap-1.5 text-xs text-[#68756d]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#55766a]" />{[result.neighborhood, result.country].filter(Boolean).join(", ") || t.addressMissing}</p><div className="mt-4 flex items-center justify-between border-t border-[#edf0ed] pt-3"><button type="button" disabled={saved} onClick={() => saveWorldRestaurant(result)} className="rounded-md bg-[#edf3ef] px-3 py-2 text-xs font-semibold text-[#3d5b4c] disabled:cursor-default disabled:opacity-60">{saved ? (activeGroup ? t.savedToGroup : t.savedToList) : (activeGroup ? t.saveToGroup : t.saveToList)}</button><a href={result.openStreetMapUrl} target="_blank" rel="noreferrer" className="text-xs text-[#77847c] underline decoration-[#c9d1cb] underline-offset-4">{t.openStreetMap}</a></div></article>;
             })}
-            {searchMode === "world" && <p className="col-span-full mt-1 text-center text-[11px] text-[#a6a298]">{t.mapAttribution} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline underline-offset-2">OpenStreetMap contributors</a> · {t.mapIncomplete}</p>}
-            {searchMode === "list" && <p className="col-span-full mt-3 text-center text-[11px] text-[#a6a298]">{t.localOnly}</p>}
+            {searchMode === "world" && <p className="mt-4 text-center text-[11px] text-[#87928b]">{t.mapAttribution} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline underline-offset-2">OpenStreetMap contributors</a> · {t.mapIncomplete}</p>}
+            {searchMode === "list" && !activeGroup && <p className="mt-4 text-center text-[11px] text-[#87928b]">{t.localOnly}</p>}
           </div>
         </section>
       </div>
+
+      {showCreateGroup && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#15231d]/35 p-4"><form role="dialog" aria-modal="true" aria-labelledby="create-group-title" onSubmit={createGroup} className="w-full max-w-md rounded-xl border border-[#e2e6e2] bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#55766a]">{t.yourGroups}</p><h2 id="create-group-title" className="mt-2 text-xl font-semibold">{t.createGroupTitle}</h2><p className="mt-2 text-sm leading-6 text-[#748078]">{t.createGroupIntro}</p></div><button type="button" onClick={() => setShowCreateGroup(false)} aria-label={t.close} className="rounded-md p-2 text-[#7d8982] hover:bg-[#f2f5f2]"><X size={17} /></button></div><label htmlFor="group-name" className="mt-6 block text-sm font-medium">{t.groupName}</label><input id="group-name" autoFocus required maxLength={60} value={groupDraft} onChange={(event) => setGroupDraft(event.target.value)} placeholder={t.groupNamePlaceholder} className="mt-2 h-11 w-full rounded-lg border border-[#dfe4e0] px-3 text-sm outline-none focus:border-[#55766a]" /><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setShowCreateGroup(false)} className="rounded-lg border border-[#dfe4e0] px-4 py-2.5 text-sm font-medium text-[#536159]">{t.cancel}</button><button type="submit" className="rounded-lg bg-[#315b4c] px-4 py-2.5 text-sm font-semibold text-white">{t.create}</button></div></form></div>}
+
+      {showAddFriend && activeGroup && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#15231d]/35 p-4"><form role="dialog" aria-modal="true" aria-labelledby="add-friend-title" onSubmit={addFriend} className="w-full max-w-md rounded-xl border border-[#e2e6e2] bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#55766a]">{activeGroup.name}</p><h2 id="add-friend-title" className="mt-2 text-xl font-semibold">{t.addFriend}</h2><p className="mt-2 text-sm leading-6 text-[#748078]">{t.groupPreviewNote}</p></div><button type="button" onClick={() => setShowAddFriend(false)} aria-label={t.close} className="rounded-md p-2 text-[#7d8982] hover:bg-[#f2f5f2]"><X size={17} /></button></div><label htmlFor="friend-name" className="mt-5 block text-sm font-medium">{t.friendName}</label><input id="friend-name" autoFocus required maxLength={60} value={friendNameDraft} onChange={(event) => setFriendNameDraft(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-[#dfe4e0] px-3 text-sm outline-none focus:border-[#55766a]" /><label htmlFor="friend-email" className="mt-4 block text-sm font-medium">{t.friendEmail}</label><div className="mt-2 flex h-11 items-center gap-2 rounded-lg border border-[#dfe4e0] px-3 focus-within:border-[#55766a]"><Mail size={15} className="text-[#87928b]" /><input id="friend-email" type="email" required value={friendEmailDraft} onChange={(event) => setFriendEmailDraft(event.target.value)} className="w-full text-sm outline-none" /></div>{friendError && <p role="alert" className="mt-2 text-xs text-[#a14b35]">{friendError}</p>}<div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setShowAddFriend(false)} className="rounded-lg border border-[#dfe4e0] px-4 py-2.5 text-sm font-medium text-[#536159]">{t.cancel}</button><button type="submit" className="rounded-lg bg-[#315b4c] px-4 py-2.5 text-sm font-semibold text-white">{t.inviteToGroup}</button></div></form></div>}
+
+      {selectedProfile && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#15231d]/35 p-4"><div role="dialog" aria-modal="true" aria-labelledby="member-profile-title" className="w-full max-w-sm rounded-xl border border-[#e2e6e2] bg-white p-6 shadow-xl"><div className="flex items-start justify-between"><div className="flex items-center gap-3"><Avatar name={selectedProfile.name} /><div><h2 id="member-profile-title" className="font-semibold">{selectedProfile.name}</h2><p className="mt-0.5 text-xs text-[#748078]">{selectedProfile.email || t.profile}</p></div></div><button type="button" onClick={() => setSelectedProfile(null)} aria-label={t.close} className="rounded-md p-2 text-[#7d8982] hover:bg-[#f2f5f2]"><X size={17} /></button></div><div className="mt-5 rounded-lg bg-[#f5f7f5] p-4"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#87928b]">{t.profilePreview}</p><p className="mt-2 text-sm font-medium text-[#35443b]">{selectedProfile.role === "owner" ? t.owner : t.member}</p>{activeGroup && <p className="mt-1 text-xs text-[#748078]">{activeGroup.name} · {activeGroup.restaurants.length} {t.addedPlaces.toLowerCase()}</p>}{selectedProfile.email && <p className="mt-3 break-all text-xs text-[#657169]">{selectedProfile.email}</p>}</div><p className="mt-4 text-xs leading-5 text-[#87928b]">{t.memberPending}</p>{selectedProfile.role === "member" && activeGroup && <button type="button" onClick={() => removeFriend(selectedProfile.id)} className="mt-4 rounded-md border border-[#ead6d3] px-3 py-2 text-xs font-medium text-[#9c4b43] hover:bg-[#fcf5f4]">{t.removeMember}</button>}</div></div>}
     </main>
   );
 }
 
-function getFoodArt(description: string): FoodArt {
-  const normalized = description.toLowerCase();
-  if (/ramen|noodle|pho|soup/.test(normalized)) return "ramen";
-  if (/sushi|japan|vietnam|thai/.test(normalized)) return "sushi";
-  if (/pizza|pizzeria/.test(normalized)) return "pizza";
-  return "pasta";
+function createLocalId() {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function FoodIllustration({ art }: { art: FoodArt }) {
-  const positions: Record<FoodArt, string> = {
-    ramen: "0% 0%",
-    sushi: "100% 0%",
-    pasta: "0% 100%",
-    pizza: "100% 100%",
-  };
+function getInitials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "?";
+}
 
-  return <div aria-hidden="true" className="h-[122px] w-[122px] drop-shadow-[0_12px_12px_rgba(81,49,35,.12)]" style={{ backgroundImage: "url('/bordet-food-sprite.webp')", backgroundPosition: positions[art], backgroundRepeat: "no-repeat", backgroundSize: "200% 200%" }} />;
+function Avatar({ name, small = false }: { name: string; small?: boolean }) {
+  return <span aria-hidden="true" className={`flex shrink-0 items-center justify-center rounded-full bg-[#e5eee8] font-semibold text-[#315b4c] ${small ? "h-7 w-7 text-[9px]" : "h-9 w-9 text-xs"}`}>{getInitials(name)}</span>;
+}
+
+function StatCard({ label, value, suffix }: { label: string; value: number; suffix: string }) {
+  return <div className="rounded-lg border border-[#e2e6e2] bg-white p-4"><p className="text-xs font-medium text-[#7d8982]">{label}</p><p className="mt-2 text-2xl font-semibold tracking-tight">{value}<span className="ml-2 text-xs font-normal text-[#87928b]">{suffix}</span></p></div>;
 }
 
 function isRestaurant(value: unknown): value is Restaurant {
@@ -590,6 +729,14 @@ function isRestaurant(value: unknown): value is Restaurant {
     (restaurant.rating === undefined || (typeof restaurant.rating === "number" && restaurant.rating >= 1 && restaurant.rating <= 6)) &&
     typeof restaurant.color === "string" &&
     typeof restaurant.symbol === "string";
+}
+
+function isDiningGroup(value: unknown): value is DiningGroup {
+  if (!value || typeof value !== "object") return false;
+  const group = value as Partial<DiningGroup>;
+  return typeof group.id === "string" && typeof group.name === "string" &&
+    Array.isArray(group.members) && group.members.every((member) => member && typeof member.id === "string" && typeof member.name === "string" && typeof member.email === "string" && (member.role === "owner" || member.role === "member")) &&
+    Array.isArray(group.restaurants) && group.restaurants.every(isRestaurant);
 }
 
 function isLegacyRestaurant(value: unknown): value is Restaurant {
