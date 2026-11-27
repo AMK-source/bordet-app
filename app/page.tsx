@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import {
   ArrowRight,
   Check,
@@ -77,6 +78,11 @@ const messages = {
     norwegian: "Norsk",
     welcomeTitle: "Welcome to Bordet",
     welcomeIntro: "A good table starts with a good list. What should we call you?",
+    welcomeLandingTitle: "Welcome to Bordet",
+    welcomeLead: "Your next great meal starts here.",
+    welcomeBack: (name: string) => `Good to have you back, ${name}.`,
+    welcomeImageAlt: "A seaside restaurant terrace overlooking the Amalfi coast",
+    enterBordet: "Enter Bordet",
     yourName: "Your name",
     namePlaceholder: "Enter your name",
     profileStored: "Your name and language stay on this browser until accounts are added.",
@@ -181,6 +187,11 @@ const messages = {
     norwegian: "Norsk",
     welcomeTitle: "Velkommen til Bordet",
     welcomeIntro: "En god middag starter med en god liste. Hva skal vi kalle deg?",
+    welcomeLandingTitle: "Velkommen til Bordet",
+    welcomeLead: "Neste gode matopplevelse starter her.",
+    welcomeBack: (name: string) => `Hyggelig å se deg igjen, ${name}.`,
+    welcomeImageAlt: "Restaurantterrasse ved sjøen med utsikt over Amalfikysten",
+    enterBordet: "Gå til Bordet",
     yourName: "Navnet ditt",
     namePlaceholder: "Skriv inn navnet ditt",
     profileStored: "Navnet og språket ditt lagres i denne nettleseren inntil kontoer er på plass.",
@@ -285,6 +296,7 @@ export default function Home() {
   const [displayName, setDisplayName] = useState("");
   const [nameDraft, setNameDraft] = useState("");
   const [profileReady, setProfileReady] = useState(false);
+  const [hasEntered, setHasEntered] = useState(false);
   const [restaurants, setRestaurants] = useState(starterRestaurants);
   const [storageReady, setStorageReady] = useState(false);
   const [groups, setGroups] = useState<DiningGroup[]>([]);
@@ -485,7 +497,10 @@ export default function Home() {
   function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleanName = nameDraft.trim().slice(0, 40);
-    if (cleanName) setDisplayName(cleanName);
+    if (cleanName) {
+      setDisplayName(cleanName);
+      setHasEntered(true);
+    }
   }
 
   function updateRestaurant(id: Restaurant["id"], update: (restaurant: Restaurant) => Restaurant) {
@@ -567,26 +582,34 @@ export default function Home() {
     return <main className="flex min-h-screen items-center justify-center bg-[#f7f5f2] text-sm text-[#6e655f]">{t.appLoading}</main>;
   }
 
-  if (!displayName) {
+  if (!hasEntered) {
     return (
-      <main className="min-h-screen bg-[#f7f5f2] px-5 py-6 text-[#2d2927] sm:px-8">
-        <div className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-[1080px] flex-col">
-          <header className="flex items-center justify-between">
-            <a href="#home" className="flex items-center gap-2.5 text-xl font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#7a3c47] text-white"><Utensils size={18} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></a>
-            <LanguagePicker language={language} onChange={setLanguage} />
-          </header>
-          <div className="flex flex-1 items-center justify-center py-12">
-            <form onSubmit={saveProfile} className="w-full max-w-md rounded-2xl border border-[#e6e0dc] bg-white p-7 shadow-[0_18px_50px_-42px_rgba(43,32,34,.5)] sm:p-10">
-              <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#92626b]">Bordet</p>
-              <h1 className="mt-4 text-3xl font-semibold tracking-[-.035em]">{t.welcomeTitle}</h1>
-              <p className="mt-2 text-sm leading-6 text-[#6e655f]">{t.welcomeIntro}</p>
-              <label htmlFor="profile-name" className="mt-7 block text-sm font-medium">{t.yourName}</label>
-              <input id="profile-name" autoFocus required pattern=".*\S.*" maxLength={40} autoComplete="given-name" value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} placeholder={t.namePlaceholder} className="mt-2 h-12 w-full rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none transition focus:border-[#92626b] focus:ring-4 focus:ring-[#92626b]/10" />
-              <button type="submit" className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white transition hover:bg-[#612d36] focus:outline-none focus:ring-4 focus:ring-[#7a3c47]/20">{t.continue}<ArrowRight size={16} /></button>
-              <p className="mt-5 text-center text-xs leading-5 text-[#6e655f]">{t.profileStored}</p>
-            </form>
+      <main className="min-h-screen bg-[#f7f5f2] px-4 py-4 text-[#2d2927] sm:px-8 sm:py-6">
+        <header className="mx-auto flex h-12 max-w-[1440px] items-center justify-between">
+          <a href="#home" className="flex items-center gap-2.5 text-xl font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#7a3c47] text-white"><Utensils size={18} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></a>
+          <LanguagePicker language={language} onChange={setLanguage} />
+        </header>
+        <section className="relative mx-auto mt-4 min-h-[calc(100svh-96px)] max-w-[1440px] overflow-hidden rounded-2xl bg-[#d6ccca] sm:mt-5 sm:min-h-[calc(100svh-112px)] sm:rounded-3xl">
+          <Image src="/bordet-welcome.webp" alt={t.welcomeImageAlt} fill priority sizes="100vw" className="object-cover object-center" />
+          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#2b2022]/40 via-transparent to-[#2b2022]/5" />
+          <div className="absolute inset-x-3 bottom-3 sm:inset-x-8 sm:bottom-8 lg:left-12 lg:right-auto lg:bottom-12">
+            <div className="w-full max-w-[540px] rounded-xl border border-white/70 bg-white/95 p-5 shadow-[0_24px_70px_-40px_rgba(43,32,34,.55)] backdrop-blur-md sm:rounded-2xl sm:p-8">
+              <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#92626b]">{t.welcomeLead}</p>
+              <h1 className="mt-3 text-[34px] font-semibold leading-tight tracking-[-.04em] sm:text-[46px]">{t.welcomeLandingTitle}</h1>
+              <p className="mt-3 max-w-md text-sm leading-6 text-[#6e655f]">{displayName ? t.welcomeBack(displayName) : t.heroSubtitle}</p>
+              {!displayName ? (
+                <form onSubmit={saveProfile} className="mt-6">
+                  <label htmlFor="profile-name" className="block text-sm font-medium">{t.yourName}</label>
+                  <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                    <input id="profile-name" autoFocus required pattern=".*\S.*" maxLength={40} autoComplete="given-name" value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} placeholder={t.namePlaceholder} className="h-12 min-w-0 flex-1 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none transition focus:border-[#92626b] focus:ring-4 focus:ring-[#92626b]/10" />
+                    <button type="submit" className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-5 text-sm font-semibold text-white transition hover:bg-[#612d36] focus:outline-none focus:ring-4 focus:ring-[#7a3c47]/20">{t.continue}<ArrowRight size={16} /></button>
+                  </div>
+                  <p className="mt-3 text-xs leading-5 text-[#6e655f]">{t.profileStored}</p>
+                </form>
+              ) : <button type="button" onClick={() => setHasEntered(true)} className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-5 text-sm font-semibold text-white transition hover:bg-[#612d36] focus:outline-none focus:ring-4 focus:ring-[#7a3c47]/20">{t.enterBordet}<ArrowRight size={16} /></button>}
+            </div>
           </div>
-        </div>
+        </section>
       </main>
     );
   }
