@@ -51,8 +51,158 @@ const starterRestaurants: Restaurant[] = [
 
 const filters = ["Everything", "Want to try", "Been there"] as const;
 type Filter = (typeof filters)[number];
+type Language = "en" | "nb";
+
+const PROFILE_STORAGE_KEY = "bordet:profile:v1";
+
+const messages = {
+  en: {
+    appLoading: "Loading your space…",
+    language: "Language",
+    english: "English",
+    norwegian: "Norsk",
+    welcomeTitle: "Welcome to Bordet",
+    welcomeIntro: "A good table starts with a good list. What should we call you?",
+    yourName: "Your name",
+    namePlaceholder: "Enter your name",
+    profileStored: "Your name and language stay on this browser until accounts are added.",
+    continue: "Continue",
+    greeting: (name: string) => `Welcome, ${name}!`,
+    heroSubtitle: "Your places to try, the meals you loved, all in one place.",
+    yourSpace: "Your space",
+    dinnerClub: "Dinner Club",
+    menu: "Menu",
+    restaurants: "Our restaurants",
+    planNight: "Plan a night",
+    goodFoodPeople: "Good food, good people.",
+    keepPlaces: "Keep the places you love in one place, together.",
+    addPlace: "Add a place",
+    addRestaurant: "Add a restaurant",
+    onList: "On your list",
+    places: "places",
+    stillToExplore: "Still to explore",
+    savedForLater: "saved for later",
+    yourAverage: "Your average",
+    fromRatings: "from {count} ratings",
+    myList: "My list",
+    findWorldwide: "Find worldwide",
+    searchScope: "Search scope",
+    filterRestaurants: "Filter restaurants",
+    everything: "Everything",
+    wantToTry: "Want to try",
+    beenThere: "Been there",
+    worldSearchHint: "Search restaurant names around the world.",
+    searchWorldLabel: "Search restaurants worldwide",
+    searchListLabel: "Search your restaurants",
+    worldPlaceholder: "Restaurant and city, e.g. ramen in Oslo…",
+    listPlaceholder: "Search your places…",
+    addToYourList: "Add to your list",
+    savedBrowserNotShared: "Saved in this browser. Not shared with a group yet.",
+    close: "Close",
+    restaurantName: "Restaurant name",
+    cuisineStyle: "Cuisine or style",
+    neighborhood: "Neighborhood",
+    whyGo: "Why do you want to go?",
+    savePlace: "Save place",
+    cuisineMissing: "Cuisine not added",
+    neighborhoodMissing: "Neighborhood not added",
+    addedToList: "Added to your list",
+    markVisited: "Mark visited",
+    yourRating: "Your rating",
+    undo: "Undo",
+    moveBack: "Move back to want to try",
+    remove: "Remove place",
+    noPlaces: "No places found",
+    tryAnotherSearch: "Try another search or change your filter.",
+    searching: "Searching the worldwide restaurant directory…",
+    searchFailed: "Restaurant search is temporarily unavailable.",
+    enterSearch: "Enter a restaurant name or a cuisine and city to search the world.",
+    noWorldResults: "No restaurants found. Try a restaurant name or a city with cuisine, like “sushi in Tokyo”.",
+    addressMissing: "Address not listed",
+    saveToList: "Save to my list",
+    savedToList: "Saved to my list",
+    openStreetMap: "OpenStreetMap",
+    mapAttribution: "Place data ©",
+    mapIncomplete: "Search results may be incomplete.",
+    localOnly: "Saved on this browser · Not shared across devices or with a group.",
+  },
+  nb: {
+    appLoading: "Laster inn din side…",
+    language: "Språk",
+    english: "English",
+    norwegian: "Norsk",
+    welcomeTitle: "Velkommen til Bordet",
+    welcomeIntro: "En god middag starter med en god liste. Hva skal vi kalle deg?",
+    yourName: "Navnet ditt",
+    namePlaceholder: "Skriv inn navnet ditt",
+    profileStored: "Navnet og språket ditt lagres i denne nettleseren inntil kontoer er på plass.",
+    continue: "Fortsett",
+    greeting: (name: string) => `Velkommen, ${name}!`,
+    heroSubtitle: "Stedene du vil prøve, måltidene du likte, samlet på ett sted.",
+    yourSpace: "Ditt sted",
+    dinnerClub: "Middagsklubben",
+    menu: "Meny",
+    restaurants: "Restaurantene våre",
+    planNight: "Planlegg en kveld",
+    goodFoodPeople: "God mat, godt selskap.",
+    keepPlaces: "Samle stedene dere liker på ett sted.",
+    addPlace: "Legg til et sted",
+    addRestaurant: "Legg til restaurant",
+    onList: "På listen din",
+    places: "steder",
+    stillToExplore: "Gjenstår å utforske",
+    savedForLater: "lagret til senere",
+    yourAverage: "Ditt gjennomsnitt",
+    fromRatings: "fra {count} vurderinger",
+    myList: "Min liste",
+    findWorldwide: "Søk globalt",
+    searchScope: "Søkeområde",
+    filterRestaurants: "Filtrer restauranter",
+    everything: "Alle",
+    wantToTry: "Vil prøve",
+    beenThere: "Har vært der",
+    worldSearchHint: "Søk etter restauranter over hele verden.",
+    searchWorldLabel: "Søk etter restauranter globalt",
+    searchListLabel: "Søk i restaurantene dine",
+    worldPlaceholder: "Restaurant og by, f.eks. ramen i Oslo…",
+    listPlaceholder: "Søk i stedene dine…",
+    addToYourList: "Legg til på listen din",
+    savedBrowserNotShared: "Lagres i denne nettleseren. Deles ikke med en gruppe ennå.",
+    close: "Lukk",
+    restaurantName: "Restaurantnavn",
+    cuisineStyle: "Kjøkken eller stil",
+    neighborhood: "Område",
+    whyGo: "Hvorfor vil du dra dit?",
+    savePlace: "Lagre sted",
+    cuisineMissing: "Kjøkken ikke lagt til",
+    neighborhoodMissing: "Område ikke lagt til",
+    addedToList: "Lagt til på listen din",
+    markVisited: "Marker som besøkt",
+    yourRating: "Din vurdering",
+    undo: "Angre",
+    moveBack: "Flytt tilbake til «Vil prøve»",
+    remove: "Fjern sted",
+    noPlaces: "Ingen steder funnet",
+    tryAnotherSearch: "Prøv et annet søk eller endre filteret.",
+    searching: "Søker i den globale restaurantoversikten…",
+    searchFailed: "Restaurantsøket er midlertidig utilgjengelig.",
+    enterSearch: "Skriv inn et restaurantnavn eller kjøkken og by for å søke globalt.",
+    noWorldResults: "Ingen restauranter funnet. Prøv et navn eller kjøkken og by, som «sushi i Tokyo». ",
+    addressMissing: "Adresse ikke oppgitt",
+    saveToList: "Lagre på listen min",
+    savedToList: "Lagret på listen min",
+    openStreetMap: "OpenStreetMap",
+    mapAttribution: "Stedsdata ©",
+    mapIncomplete: "Søkeresultatene kan være ufullstendige.",
+    localOnly: "Lagret i denne nettleseren · Deles ikke mellom enheter eller med en gruppe.",
+  },
+} as const;
 
 export default function Home() {
+  const [language, setLanguage] = useState<Language>("en");
+  const [displayName, setDisplayName] = useState("");
+  const [nameDraft, setNameDraft] = useState("");
+  const [profileReady, setProfileReady] = useState(false);
   const [restaurants, setRestaurants] = useState(starterRestaurants);
   const [storageReady, setStorageReady] = useState(false);
   const [filter, setFilter] = useState<Filter>("Everything");
@@ -66,6 +216,40 @@ export default function Home() {
   const [cuisine, setCuisine] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
   const [note, setNote] = useState("");
+  const t = messages[language];
+
+  useEffect(() => {
+    try {
+      const savedProfile = window.localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (savedProfile) {
+        const profile: unknown = JSON.parse(savedProfile);
+        if (profile && typeof profile === "object") {
+          const storedName = "name" in profile && typeof profile.name === "string" ? profile.name.trim().slice(0, 40) : "";
+          const storedLanguage = "language" in profile && profile.language === "nb" ? "nb" : "en";
+          setDisplayName(storedName);
+          setNameDraft(storedName);
+          setLanguage(storedLanguage);
+        }
+      }
+    } catch {
+      // Start with the English welcome screen if profile storage is unreadable.
+    } finally {
+      setProfileReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  useEffect(() => {
+    if (!profileReady) return;
+    try {
+      window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({ name: displayName, language }));
+    } catch {
+      // The selected language and name remain available for the current session.
+    }
+  }, [displayName, language, profileReady]);
 
   useEffect(() => {
     try {
@@ -115,12 +299,12 @@ export default function Home() {
       setWorldError("");
       try {
         const response = await fetch(`/api/restaurants/search?q=${encodeURIComponent(query.trim())}`, { signal: controller.signal });
-        if (!response.ok) throw new Error("Restaurant search is temporarily unavailable.");
+        if (!response.ok) throw new Error(t.searchFailed);
         const data: { results: WorldwideRestaurant[] } = await response.json();
         setWorldResults(data.results);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
-        setWorldError(error instanceof Error ? error.message : "Restaurant search is temporarily unavailable.");
+        setWorldError(t.searchFailed);
       } finally {
         if (!controller.signal.aborted) setSearchingWorld(false);
       }
@@ -130,7 +314,7 @@ export default function Home() {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [query, searchMode]);
+  }, [language, query, searchMode, t.searchFailed]);
 
   const visibleRestaurants = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -153,9 +337,9 @@ export default function Home() {
       {
         id: Date.now(),
         name: trimmedName,
-        cuisine: cuisine.trim() || "Cuisine not added",
-        neighborhood: neighborhood.trim() || "Neighborhood not added",
-        note: note.trim() || "Added to your list",
+        cuisine: cuisine.trim() || t.cuisineMissing,
+        neighborhood: neighborhood.trim() || t.neighborhoodMissing,
+        note: note.trim() || t.addedToList,
         status: "Want to try",
         color: "from-amber-100 via-orange-50 to-stone-50",
         symbol: "✨",
@@ -169,6 +353,12 @@ export default function Home() {
     setFilter("Everything");
     setQuery("");
     setShowForm(false);
+  }
+
+  function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleanName = nameDraft.trim().slice(0, 40);
+    if (cleanName) setDisplayName(cleanName);
   }
 
   function updateRestaurant(id: Restaurant["id"], update: (restaurant: Restaurant) => Restaurant) {
@@ -195,6 +385,39 @@ export default function Home() {
   const averageRating = ratedRestaurants.length
     ? (ratedRestaurants.reduce((sum, restaurant) => sum + (restaurant.rating ?? 0), 0) / ratedRestaurants.length).toFixed(1)
     : "—";
+  const filterLabels: Record<Filter, string> = {
+    Everything: t.everything,
+    "Want to try": t.wantToTry,
+    "Been there": t.beenThere,
+  };
+
+  if (!profileReady) {
+    return <main className="flex min-h-screen items-center justify-center bg-[#f8f7f4] text-sm text-[#89867e]">{t.appLoading}</main>;
+  }
+
+  if (!displayName) {
+    return (
+      <main className="min-h-screen bg-[#f8f7f4] px-5 py-6 text-[#24231f] sm:px-8">
+        <div className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-[1080px] flex-col">
+          <header className="flex items-center justify-between">
+            <a href="#home" className="flex items-center gap-2.5 text-xl font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ed6a45] text-white"><Utensils size={18} /></span> bordet<span className="-ml-2 text-[#ed6a45]">.</span></a>
+            <div className="sm:hidden"><LanguagePicker language={language} onChange={setLanguage} /></div>
+          </header>
+          <div className="flex flex-1 items-center justify-center py-12">
+            <form onSubmit={saveProfile} className="w-full max-w-md rounded-[28px] border border-[#ebe8e0] bg-[#fffdfa] p-7 shadow-[0_24px_70px_-45px_rgba(48,43,35,.35)] sm:p-10">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fbf1d9] text-[#bd8420]"><Sparkles size={22} /></div>
+              <h1 className="mt-6 text-3xl font-semibold tracking-[-.04em]">{t.welcomeTitle}</h1>
+              <p className="mt-2 text-sm leading-6 text-[#858178]">{t.welcomeIntro}</p>
+              <label htmlFor="profile-name" className="mt-7 block text-sm font-medium">{t.yourName}</label>
+              <input id="profile-name" autoFocus required pattern=".*\S.*" maxLength={40} autoComplete="given-name" value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} placeholder={t.namePlaceholder} className="mt-2 h-12 w-full rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none transition focus:border-[#ed6a45] focus:ring-4 focus:ring-[#ed6a45]/10" />
+              <button type="submit" className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#ed6a45] px-4 text-sm font-semibold text-white transition hover:bg-[#d95c3a] focus:outline-none focus:ring-4 focus:ring-[#ed6a45]/20">{t.continue}<ArrowRight size={16} /></button>
+              <p className="mt-5 text-center text-xs leading-5 text-[#9c988f]">{t.profileStored}</p>
+            </form>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-[#f8f7f4] text-[#24231f]">
@@ -205,66 +428,69 @@ export default function Home() {
             bordet<span className="text-[#ed6a45]">.</span>
           </a>
           <div className="mt-12">
-            <p className="px-3 text-[10px] font-semibold uppercase tracking-[.17em] text-[#a5a198]">Your space</p>
+            <p className="px-3 text-[10px] font-semibold uppercase tracking-[.17em] text-[#a5a198]">{t.yourSpace}</p>
             <button className="mt-3 flex w-full items-center gap-3 rounded-xl bg-[#f0eee8] px-3 py-3 text-left text-sm font-medium">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fffdfa] text-[#ed6a45]"><Utensils size={16} /></span>
-              Dinner Club <ChevronDown className="ml-auto text-[#89867e]" size={15} />
+              {t.dinnerClub} <ChevronDown className="ml-auto text-[#89867e]" size={15} />
             </button>
           </div>
           <nav className="mt-8 space-y-1 text-sm">
-            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[.17em] text-[#a5a198]">Menu</p>
-            <a href="#restaurants" className="flex items-center gap-3 rounded-xl bg-[#ed6a45]/10 px-3 py-2.5 font-medium text-[#d75b38]"><Compass size={17} /> Our restaurants <span className="ml-auto text-xs">{restaurants.length}</span></a>
-            <a href="#up-next" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[#77746d] hover:bg-[#f0eee8]"><CalendarDays size={17} /> Plan a night</a>
+            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[.17em] text-[#a5a198]">{t.menu}</p>
+            <a href="#restaurants" className="flex items-center gap-3 rounded-xl bg-[#ed6a45]/10 px-3 py-2.5 font-medium text-[#d75b38]"><Compass size={17} /> {t.restaurants} <span className="ml-auto text-xs">{restaurants.length}</span></a>
+            <a href="#up-next" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[#77746d] hover:bg-[#f0eee8]"><CalendarDays size={17} /> {t.planNight}</a>
           </nav>
           <div className="mt-auto rounded-2xl border border-[#ebe7dd] bg-[#fffdfa] p-4">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fbf1d9] text-[#bd8420]"><Sparkles size={17} /></div>
-            <p className="mt-3 text-sm font-semibold">Good food, good people.</p>
-            <p className="mt-1 text-xs leading-5 text-[#868279]">Keep the places you love in one place, together.</p>
-            <button onClick={() => setShowForm(true)} className="mt-3 flex items-center gap-1 text-xs font-semibold text-[#d75b38]">Add a place <ArrowRight size={13} /></button>
+            <p className="mt-3 text-sm font-semibold">{t.goodFoodPeople}</p>
+            <p className="mt-1 text-xs leading-5 text-[#868279]">{t.keepPlaces}</p>
+            <button onClick={() => setShowForm(true)} className="mt-3 flex items-center gap-1 text-xs font-semibold text-[#d75b38]">{t.addPlace} <ArrowRight size={13} /></button>
           </div>
         </aside>
 
         <section id="home" className="min-w-0 flex-1 px-5 pb-12 pt-5 sm:px-8 lg:px-12 lg:pt-8">
           <header className="flex items-center justify-between border-b border-[#e9e7e1] pb-4 lg:hidden">
             <a href="#home" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ed6a45] text-white"><Utensils size={16} /></span> bordet<span className="-ml-2 text-[#ed6a45]">.</span></a>
-            <button aria-label="Current group: Dinner Club" className="rounded-full bg-[#f0eee8] px-3 py-1.5 text-xs font-medium">Dinner Club <ChevronDown className="ml-1 inline" size={13} /></button>
+            <LanguagePicker language={language} onChange={setLanguage} />
           </header>
 
           <div className="mx-auto max-w-[1050px]">
             <div className="mb-9 mt-7 flex flex-col justify-between gap-5 sm:mt-10 sm:flex-row sm:items-end">
               <div>
-                <p className="text-xs font-medium text-[#89867e]">Dinner Club <span className="mx-1.5">/</span> Our restaurants</p>
-                <h1 className="mt-3 text-[32px] font-semibold leading-tight tracking-[-.04em] sm:text-[40px]">Good places. Great company.</h1>
-                <p className="mt-2 text-sm text-[#858178] sm:text-base">Your group’s list of places to try, and memories worth keeping.</p>
+                <div className="flex items-center justify-between gap-4">
+                  <p className="text-xs font-medium text-[#89867e]">{t.dinnerClub} <span className="mx-1.5">/</span> {t.restaurants}</p>
+                  <div className="hidden sm:block"><LanguagePicker language={language} onChange={setLanguage} /></div>
+                </div>
+                <h1 className="mt-3 text-[32px] font-semibold leading-tight tracking-[-.04em] sm:text-[40px]">{t.greeting(displayName)}</h1>
+                <p className="mt-2 text-sm text-[#858178] sm:text-base">{t.heroSubtitle}</p>
               </div>
-              <button onClick={() => setShowForm(true)} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#ed6a45] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#d95c3a] focus:outline-none focus:ring-4 focus:ring-[#ed6a45]/20"><Plus size={17} /> Add a restaurant</button>
+              <button onClick={() => setShowForm(true)} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#ed6a45] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#d95c3a] focus:outline-none focus:ring-4 focus:ring-[#ed6a45]/20"><Plus size={17} /> {t.addRestaurant}</button>
             </div>
 
             <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl border border-[#ebe8e0] bg-[#fffdfa] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">On the list</p><p className="mt-2 text-2xl font-semibold tracking-tight">{restaurants.length}<span className="ml-2 text-sm font-normal text-[#9c988f]">places</span></p></div>
-              <div className="rounded-2xl border border-[#ebe8e0] bg-[#fffdfa] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">Still to explore</p><p className="mt-2 text-2xl font-semibold tracking-tight">{restaurants.filter((item) => item.status === "Want to try").length}<span className="ml-2 text-sm font-normal text-[#9c988f]">saved for later</span></p></div>
-              <div id="up-next" className="rounded-2xl border border-[#ebe8e0] bg-[#fffdfa] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">Your average</p><p className="mt-2 flex items-center gap-1.5 text-2xl font-semibold tracking-tight"><Star className="fill-[#e8a83e] text-[#e8a83e]" size={19} /> {averageRating}<span className="ml-1 text-sm font-normal text-[#9c988f]">from {ratedRestaurants.length} ratings</span></p></div>
+              <div className="rounded-2xl border border-[#ebe8e0] bg-[#fffdfa] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">{t.onList}</p><p className="mt-2 text-2xl font-semibold tracking-tight">{restaurants.length}<span className="ml-2 text-sm font-normal text-[#9c988f]">{t.places}</span></p></div>
+              <div className="rounded-2xl border border-[#ebe8e0] bg-[#fffdfa] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">{t.stillToExplore}</p><p className="mt-2 text-2xl font-semibold tracking-tight">{restaurants.filter((item) => item.status === "Want to try").length}<span className="ml-2 text-sm font-normal text-[#9c988f]">{t.savedForLater}</span></p></div>
+              <div id="up-next" className="rounded-2xl border border-[#ebe8e0] bg-[#fffdfa] p-4 sm:p-5"><p className="text-xs font-medium text-[#89867e]">{t.yourAverage}</p><p className="mt-2 flex items-center gap-1.5 text-2xl font-semibold tracking-tight"><Star className="fill-[#e8a83e] text-[#e8a83e]" size={19} /> {averageRating}<span className="ml-1 text-sm font-normal text-[#9c988f]">{t.fromRatings.replace("{count}", String(ratedRestaurants.length))}</span></p></div>
             </div>
 
-            <div className="mb-4 flex items-center gap-1 rounded-xl bg-[#eeece6] p-1 sm:w-fit" role="group" aria-label="Search scope">
-              <button type="button" aria-pressed={searchMode === "list"} onClick={() => { setSearchMode("list"); setQuery(""); }} className={`rounded-lg px-3 py-2 text-xs font-medium transition ${searchMode === "list" ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>My list</button>
-              <button type="button" aria-pressed={searchMode === "world"} onClick={() => { setSearchMode("world"); setQuery(""); }} className={`rounded-lg px-3 py-2 text-xs font-medium transition ${searchMode === "world" ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>Find worldwide</button>
+            <div className="mb-4 flex items-center gap-1 rounded-xl bg-[#eeece6] p-1 sm:w-fit" role="group" aria-label={t.searchScope}>
+              <button type="button" aria-pressed={searchMode === "list"} onClick={() => { setSearchMode("list"); setQuery(""); }} className={`rounded-lg px-3 py-2 text-xs font-medium transition ${searchMode === "list" ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>{t.myList}</button>
+              <button type="button" aria-pressed={searchMode === "world"} onClick={() => { setSearchMode("world"); setQuery(""); }} className={`rounded-lg px-3 py-2 text-xs font-medium transition ${searchMode === "world" ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>{t.findWorldwide}</button>
             </div>
 
             <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
               {searchMode === "list" ? (
-                <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-[#eeece6] p-1" role="group" aria-label="Filter restaurants">
-                  {filters.map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition ${filter === item ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>{item}</button>)}
+                <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-[#eeece6] p-1" role="group" aria-label={t.filterRestaurants}>
+                  {filters.map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition ${filter === item ? "bg-white text-[#292822] shadow-sm" : "text-[#817e76] hover:text-[#292822]"}`}>{filterLabels[item]}</button>)}
                 </div>
-              ) : <p className="text-xs text-[#89867e]">Search restaurant names around the world.</p>}
+              ) : <p className="text-xs text-[#89867e]">{t.worldSearchHint}</p>}
               <div className="flex gap-2">
-                <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#e9e7e1] bg-[#fffdfa] px-3 sm:w-72 sm:flex-none"><Search size={16} className="shrink-0 text-[#99958c]" /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={searchMode === "world" ? "Search restaurants worldwide" : "Search your restaurants"} placeholder={searchMode === "world" ? "Restaurant and city, e.g. ramen in Oslo…" : "Search your places…"} className="w-full bg-transparent text-sm outline-none placeholder:text-[#aaa69c]" /></label>
+                <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#e9e7e1] bg-[#fffdfa] px-3 sm:w-72 sm:flex-none"><Search size={16} className="shrink-0 text-[#99958c]" /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={searchMode === "world" ? t.searchWorldLabel : t.searchListLabel} placeholder={searchMode === "world" ? t.worldPlaceholder : t.listPlaceholder} className="w-full bg-transparent text-sm outline-none placeholder:text-[#aaa69c]" /></label>
               </div>
             </div>
 
             {showForm && <form onSubmit={addRestaurant} className="mb-5 rounded-2xl border border-[#f0c4b5] bg-[#fffdfa] p-4 shadow-sm sm:p-5">
-              <div className="mb-4 flex items-center justify-between"><div><p className="font-semibold">Add to your list</p><p className="mt-1 text-xs text-[#89867e]">Saved in this browser. Not shared with a group yet.</p></div><button type="button" onClick={() => setShowForm(false)} aria-label="Close" className="rounded-lg p-2 text-[#89867e] hover:bg-[#f3f1ec]"><X size={17} /></button></div>
-              <div className="grid gap-3 sm:grid-cols-2"><input autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder="Restaurant name" className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><input value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder="Cuisine or style" className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><input value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder="Neighborhood" className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Why do you want to go?" className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#ed6a45] px-4 text-sm font-semibold text-white hover:bg-[#d95c3a] sm:col-span-2"><Check size={16} /> Save place</button></div>
+              <div className="mb-4 flex items-center justify-between"><div><p className="font-semibold">{t.addToYourList}</p><p className="mt-1 text-xs text-[#89867e]">{t.savedBrowserNotShared}</p></div><button type="button" onClick={() => setShowForm(false)} aria-label={t.close} className="rounded-lg p-2 text-[#89867e] hover:bg-[#f3f1ec]"><X size={17} /></button></div>
+              <div className="grid gap-3 sm:grid-cols-2"><input autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><input value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><input value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.whyGo} className="h-11 rounded-xl border border-[#e9e7e1] bg-white px-3 text-sm outline-none focus:border-[#ed6a45]" /><button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#ed6a45] px-4 text-sm font-semibold text-white hover:bg-[#d95c3a] sm:col-span-2"><Check size={16} /> {t.savePlace}</button></div>
             </form>}
 
             <div id="restaurants" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -272,7 +498,7 @@ export default function Home() {
                 <div className={`relative flex h-36 items-center justify-center overflow-hidden bg-gradient-to-br ${restaurant.color}`}>
                   <span className="absolute -right-5 -top-12 h-40 w-40 rounded-full border border-white/40" /><span className="absolute -bottom-16 -left-7 h-36 w-36 rounded-full border border-white/50" />
                   <span className="relative flex h-[68px] w-[68px] items-center justify-center rounded-[22px] border border-white/70 bg-white/55 text-[34px] shadow-sm backdrop-blur-sm">{restaurant.symbol}</span>
-                  <span className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-white/85 text-[#4d7754]" : "bg-white/85 text-[#a96a36]"}`}>{restaurant.status}</span>
+                  <span className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-white/85 text-[#4d7754]" : "bg-white/85 text-[#a96a36]"}`}>{restaurant.status === "Been there" ? t.beenThere : t.wantToTry}</span>
                   {restaurant.rating && <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-[11px] font-semibold"><Star className="fill-[#e8a83e] text-[#e8a83e]" size={12} /> {restaurant.rating}</span>}
                 </div>
                 <div className="p-4">
@@ -282,35 +508,35 @@ export default function Home() {
                   <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#f0eee9] pt-3">
                     {restaurant.status === "Want to try" ? (
                       <>
-                        <button onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Been there", rating: current.rating ?? 5 }))} className="rounded-lg bg-[#f1efe9] px-3 py-2 text-xs font-semibold text-[#5f5b52] transition hover:bg-[#e8e5dc]">Mark visited</button>
-                        <button aria-label={`Remove ${restaurant.name}`} title="Remove place" onClick={() => setRestaurants((current) => current.filter((item) => item.id !== restaurant.id))} className="rounded-lg p-2 text-[#89867e] hover:bg-[#f1efe9] hover:text-[#b3482a]"><X size={14} /></button>
+                        <button onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Been there", rating: current.rating ?? 5 }))} className="rounded-lg bg-[#f1efe9] px-3 py-2 text-xs font-semibold text-[#5f5b52] transition hover:bg-[#e8e5dc]">{t.markVisited}</button>
+                        <button aria-label={`${t.remove} ${restaurant.name}`} title={t.remove} onClick={() => setRestaurants((current) => current.filter((item) => item.id !== restaurant.id))} className="rounded-lg p-2 text-[#89867e] hover:bg-[#f1efe9] hover:text-[#b3482a]"><X size={14} /></button>
                       </>
                     ) : (
                       <>
-                        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-[#77746d]">Your rating <input aria-label={`Your rating for ${restaurant.name}`} type="range" min="1" max="6" step="1" value={restaurant.rating ?? 5} onChange={(event) => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: Number(event.target.value) }))} className="min-w-0 flex-1 accent-[#ed6a45]" /></label>
+                        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-[#77746d]">{t.yourRating} <input aria-label={`${t.yourRating}: ${restaurant.name}`} type="range" min="1" max="6" step="1" value={restaurant.rating ?? 5} onChange={(event) => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: Number(event.target.value) }))} className="min-w-0 flex-1 accent-[#ed6a45]" /></label>
                         <span className="w-7 text-right text-xs font-semibold">{restaurant.rating ?? 5}/6</span>
-                        <button aria-label={`Move ${restaurant.name} back to want to try`} title="Move back to want to try" onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Want to try", rating: undefined }))} className="rounded-lg px-2 py-2 text-[11px] text-[#89867e] hover:bg-[#f1efe9]">Undo</button>
-                        <button aria-label={`Remove ${restaurant.name}`} title="Remove place" onClick={() => setRestaurants((current) => current.filter((item) => item.id !== restaurant.id))} className="rounded-lg p-2 text-[#89867e] hover:bg-[#f1efe9] hover:text-[#b3482a]"><X size={14} /></button>
+                        <button aria-label={`${t.moveBack}: ${restaurant.name}`} title={t.moveBack} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Want to try", rating: undefined }))} className="rounded-lg px-2 py-2 text-[11px] text-[#89867e] hover:bg-[#f1efe9]">{t.undo}</button>
+                        <button aria-label={`${t.remove} ${restaurant.name}`} title={t.remove} onClick={() => setRestaurants((current) => current.filter((item) => item.id !== restaurant.id))} className="rounded-lg p-2 text-[#89867e] hover:bg-[#f1efe9] hover:text-[#b3482a]"><X size={14} /></button>
                       </>
                     )}
                   </div>
                 </div>
               </article>)}
             </div>
-            {searchMode === "list" && visibleRestaurants.length === 0 && <div className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdfa] py-16 text-center"><Search className="mx-auto text-[#aaa69c]" size={22} /><p className="mt-3 text-sm font-medium">No places found</p><p className="mt-1 text-xs text-[#89867e]">Try another search or change your filter.</p></div>}
-            {searchMode === "world" && searchingWorld && <p role="status" className="col-span-full rounded-2xl border border-[#eae7df] bg-[#fffdfa] py-12 text-center text-sm text-[#77746d]">Searching the worldwide restaurant directory…</p>}
+            {searchMode === "list" && visibleRestaurants.length === 0 && <div className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdfa] py-16 text-center"><Search className="mx-auto text-[#aaa69c]" size={22} /><p className="mt-3 text-sm font-medium">{t.noPlaces}</p><p className="mt-1 text-xs text-[#89867e]">{t.tryAnotherSearch}</p></div>}
+            {searchMode === "world" && searchingWorld && <p role="status" className="col-span-full rounded-2xl border border-[#eae7df] bg-[#fffdfa] py-12 text-center text-sm text-[#77746d]">{t.searching}</p>}
             {searchMode === "world" && worldError && <p role="alert" className="col-span-full rounded-2xl border border-[#eac9be] bg-[#fffdfa] py-12 text-center text-sm text-[#a14b35]">{worldError}</p>}
-            {searchMode === "world" && query.trim().length < 2 && <p className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdfa] py-12 text-center text-sm text-[#77746d]">Enter a restaurant name or a cuisine and city to search the world.</p>}
-            {searchMode === "world" && query.trim().length >= 2 && !searchingWorld && !worldError && worldResults.length === 0 && <p className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdfa] py-12 text-center text-sm text-[#77746d]">No restaurants found. Try a restaurant name or a city with cuisine, like “sushi in Tokyo”.</p>}
+            {searchMode === "world" && query.trim().length < 2 && <p className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdfa] py-12 text-center text-sm text-[#77746d]">{t.enterSearch}</p>}
+            {searchMode === "world" && query.trim().length >= 2 && !searchingWorld && !worldError && worldResults.length === 0 && <p className="col-span-full rounded-2xl border border-dashed border-[#d9d5cb] bg-[#fffdfa] py-12 text-center text-sm text-[#77746d]">{t.noWorldResults}</p>}
             {searchMode === "world" && worldResults.map((result) => {
               const saved = restaurants.some((restaurant) => restaurant.id === result.id);
               return <article key={result.id} className="overflow-hidden rounded-2xl border border-[#eae7df] bg-[#fffdfa]">
                 <div className="flex h-32 items-center justify-center bg-gradient-to-br from-amber-100 via-orange-50 to-stone-50"><span className="text-5xl">🍽️</span></div>
-                <div className="p-4"><h2 className="truncate text-base font-semibold">{result.name}</h2><p className="mt-1 text-xs text-[#89867e]">{result.cuisine}</p><p className="mt-3 flex items-start gap-1.5 text-xs text-[#77746d]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#ed6a45]" /> {[result.neighborhood, result.country].filter(Boolean).join(", ") || "Address not listed"}</p><div className="mt-4 flex items-center justify-between border-t border-[#f0eee9] pt-3"><button disabled={saved} onClick={() => saveWorldRestaurant(result)} className="rounded-lg bg-[#f1efe9] px-3 py-2 text-xs font-semibold text-[#5f5b52] disabled:cursor-default disabled:opacity-60">{saved ? "Saved to my list" : "Save to my list"}</button><a href={result.openStreetMapUrl} target="_blank" rel="noreferrer" className="text-xs text-[#89867e] underline decoration-[#c9c4b8] underline-offset-4">OpenStreetMap</a></div></div>
+                <div className="p-4"><h2 className="truncate text-base font-semibold">{result.name}</h2><p className="mt-1 text-xs text-[#89867e]">{result.cuisine}</p><p className="mt-3 flex items-start gap-1.5 text-xs text-[#77746d]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#ed6a45]" /> {[result.neighborhood, result.country].filter(Boolean).join(", ") || t.addressMissing}</p><div className="mt-4 flex items-center justify-between border-t border-[#f0eee9] pt-3"><button disabled={saved} onClick={() => saveWorldRestaurant(result)} className="rounded-lg bg-[#f1efe9] px-3 py-2 text-xs font-semibold text-[#5f5b52] disabled:cursor-default disabled:opacity-60">{saved ? t.savedToList : t.saveToList}</button><a href={result.openStreetMapUrl} target="_blank" rel="noreferrer" className="text-xs text-[#89867e] underline decoration-[#c9c4b8] underline-offset-4">{t.openStreetMap}</a></div></div>
               </article>;
             })}
-            {searchMode === "world" && <p className="col-span-full mt-1 text-center text-[11px] text-[#a6a298]">Place data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline underline-offset-2">OpenStreetMap contributors</a> · Search results may be incomplete.</p>}
-            {searchMode === "list" && <p className="col-span-full mt-3 text-center text-[11px] text-[#a6a298]">Saved on this browser · Not shared across devices or with a group.</p>}
+            {searchMode === "world" && <p className="col-span-full mt-1 text-center text-[11px] text-[#a6a298]">{t.mapAttribution} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline underline-offset-2">OpenStreetMap contributors</a> · {t.mapIncomplete}</p>}
+            {searchMode === "list" && <p className="col-span-full mt-3 text-center text-[11px] text-[#a6a298]">{t.localOnly}</p>}
           </div>
         </section>
       </div>
@@ -344,4 +570,17 @@ function isLegacyRestaurant(value: unknown): value is Restaurant {
     (restaurant.rating === undefined || (typeof restaurant.rating === "number" && restaurant.rating >= 1 && restaurant.rating <= 10)) &&
     typeof restaurant.color === "string" &&
     typeof restaurant.symbol === "string";
+}
+
+function LanguagePicker({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
+  const t = messages[language];
+  return (
+    <label className="inline-flex items-center rounded-lg border border-[#e9e7e1] bg-[#fffdfa] px-2.5">
+      <span className="sr-only">{t.language}</span>
+      <select aria-label={t.language} value={language} onChange={(event) => onChange(event.target.value as Language)} className="h-9 cursor-pointer bg-transparent text-xs font-medium text-[#55524b] outline-none">
+        <option value="en">{t.english}</option>
+        <option value="nb">{t.norwegian}</option>
+      </select>
+    </label>
+  );
 }

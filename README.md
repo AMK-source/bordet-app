@@ -9,7 +9,7 @@ Restaurant bucket list and rating app for groups of friends.
 - **Rating System** - Personal 1-6 scores and an automatically calculated average
 - **Browser Persistence** - Keep the preview list across refreshes on the same browser
 
-The current list is a browser-local preview and does not sync across people or devices yet. Worldwide search uses OpenStreetMap data and may not include every restaurant.
+The current list, user name, and language choice are stored in the browser and do not sync across people or devices yet. Worldwide search uses OpenStreetMap data and may not include every restaurant. The first visit asks the user for a name; the interface is available in English and Norwegian Bokmål.
 
 ## Tech Stack
 
