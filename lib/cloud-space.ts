@@ -17,6 +17,8 @@ export type RestaurantRecord = {
   websiteUrl?: string;
   imageUrl?: string;
   mapUrl?: string;
+  latitude?: number;
+  longitude?: number;
 };
 
 export type GroupMemberRecord = {
@@ -167,6 +169,8 @@ function mapRestaurant(row: Record<string, unknown>, ratings: Array<Record<strin
     websiteUrl: typeof row.website_url === "string" ? row.website_url : undefined,
     imageUrl: typeof row.image_url === "string" ? row.image_url : undefined,
     mapUrl: typeof row.map_url === "string" ? row.map_url : undefined,
+    latitude: typeof row.latitude === "number" ? row.latitude : undefined,
+    longitude: typeof row.longitude === "number" ? row.longitude : undefined,
   };
 }
 
@@ -185,6 +189,8 @@ function toRestaurantRow(restaurant: RestaurantRecord, userId: string, groupId: 
     website_url: restaurant.websiteUrl ?? null,
     image_url: restaurant.imageUrl ?? null,
     map_url: restaurant.mapUrl ?? null,
+    latitude: restaurant.latitude ?? null,
+    longitude: restaurant.longitude ?? null,
   };
 }
 
@@ -212,5 +218,6 @@ async function persistRatings(client: SupabaseClient, userId: string, restaurant
 function restaurantFieldsChanged(left: RestaurantRecord, right: RestaurantRecord) {
   return left.name !== right.name || left.cuisine !== right.cuisine || left.neighborhood !== right.neighborhood ||
     left.note !== right.note || left.status !== right.status || left.address !== right.address ||
-    left.websiteUrl !== right.websiteUrl || left.imageUrl !== right.imageUrl || left.mapUrl !== right.mapUrl;
+    left.websiteUrl !== right.websiteUrl || left.imageUrl !== right.imageUrl || left.mapUrl !== right.mapUrl ||
+    left.latitude !== right.latitude || left.longitude !== right.longitude;
 }

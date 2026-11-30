@@ -75,8 +75,14 @@ create table if not exists public.restaurants (
   image_url text,
   website_url text,
   map_url text,
+  latitude double precision,
+  longitude double precision,
   created_at timestamptz not null default now()
 );
+
+alter table public.restaurants
+  add column if not exists latitude double precision,
+  add column if not exists longitude double precision;
 
 create index if not exists restaurants_owner_id_idx on public.restaurants(owner_id);
 create index if not exists restaurants_group_id_idx on public.restaurants(group_id);

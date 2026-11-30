@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgSchema, pgTable, serial, text, timestamp, uniqueIndex, uuid, integer } from "drizzle-orm/pg-core";
+import { check, doublePrecision, index, pgSchema, pgTable, serial, text, timestamp, uniqueIndex, uuid, integer } from "drizzle-orm/pg-core";
 
 const authSchema = pgSchema("auth");
 const authUsers = authSchema.table("users", {
@@ -47,6 +47,8 @@ export const restaurants = pgTable("restaurants", {
   imageUrl: text("image_url"),
   websiteUrl: text("website_url"),
   mapUrl: text("map_url"),
+  latitude: doublePrecision("latitude"),
+  longitude: doublePrecision("longitude"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   check("restaurants_name_length", sql`length(btrim(${table.name})) between 1 and 160`),
