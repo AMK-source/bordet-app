@@ -489,6 +489,68 @@ export default function Home() {
   const t = messages[language];
   const activeGroup = groups.find((group) => group.id === activeGroupId) ?? null;
   const activeRestaurants = activeGroup?.restaurants ?? restaurants;
+  const activeDialog = selectedProfile
+    ? "profile-dialog"
+    : showAddFriend && activeGroup
+      ? "invite-dialog"
+      : showCreateGroup
+        ? "group-dialog"
+        : showAccountDialog
+          ? "account-dialog"
+          : null;
+
+  useEffect(() => {
+    if (!activeDialog) return;
+    const dialog = document.querySelector<HTMLElement>(`[data-accessible-dialog="${activeDialog}"]`);
+    if (!dialog) return;
+    const dialogElement = dialog;
+
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusableElements = () => Array.from(dialogElement.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ));
+    const initialFocus = dialogElement.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')
+      ?? focusableElements()[0]
+      ?? dialogElement;
+    initialFocus.focus();
+
+    function handleDialogKeys(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (activeDialog === "profile-dialog") setSelectedProfile(null);
+        else if (activeDialog === "invite-dialog") setShowAddFriend(false);
+        else if (activeDialog === "group-dialog") setShowCreateGroup(false);
+        else setShowAccountDialog(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = focusableElements();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialogElement.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleDialogKeys);
+    return () => {
+      document.removeEventListener("keydown", handleDialogKeys);
+      document.body.style.overflow = previousOverflow;
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
+  }, [activeDialog]);
 
   useEffect(() => {
     try {
@@ -838,7 +900,7 @@ export default function Home() {
     setCloudBusy(true);
     try {
       const { error } = await cloudClient.auth.resetPasswordForEmail(authEmail.trim().toLowerCase(), {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: `${window.location.origin}/reset-password?lang=${language}`,
       });
       if (error) throw error;
       setAuthMessage(t.resetEmailSent);
@@ -1334,7 +1396,7 @@ export default function Home() {
 
             {showForm && <form onSubmit={addRestaurant} className="mt-4 rounded-lg border border-[#e4dfdb] bg-white p-4 sm:p-5">
               <div className="mb-4 flex items-center justify-between"><div><p className="text-sm font-semibold">{activeGroup ? t.saveToGroup : t.addToYourList}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup && cloudUser ? t.groupCloudNote : activeGroup ? t.groupPreviewNote : t.savedBrowserNotShared}</p></div><button type="button" onClick={() => setShowForm(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div>
-              <div className="grid gap-3 sm:grid-cols-2"><input autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.whyGo} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white hover:bg-[#612d36] sm:col-span-2"><Check size={16} />{t.savePlace}</button></div>
+              <div className="grid gap-3 sm:grid-cols-2"><input autoFocus required aria-label={t.restaurantName} value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input aria-label={t.cuisineStyle} value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input aria-label={t.neighborhood} value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input aria-label={t.whyGo} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.whyGo} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white hover:bg-[#612d36] sm:col-span-2"><Check size={16} />{t.savePlace}</button></div>
             </form>}
 
             <div id="restaurants" className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
@@ -1404,16 +1466,16 @@ export default function Home() {
       </nav>
 
       {showAccountDialog && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4">
-        <div role="dialog" aria-modal="true" aria-labelledby="account-dialog-title" className="w-full max-w-md rounded-xl border border-[#e6e0dc] bg-white p-5 shadow-xl">
+        <div role="dialog" aria-modal="true" aria-labelledby="account-dialog-title" data-accessible-dialog="account-dialog" tabIndex={-1} className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-[#e6e0dc] bg-white p-5 shadow-xl">
           <div className="mb-4 flex items-center justify-between"><h2 id="account-dialog-title" className="text-lg font-semibold">{t.account}</h2><button type="button" onClick={() => setShowAccountDialog(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div>
           {accountPanel}
         </div>
       </div>}
 
-      {showCreateGroup && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4"><form role="dialog" aria-modal="true" aria-labelledby="create-group-title" onSubmit={createGroup} className="w-full max-w-md rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{t.yourGroups}</p><h2 id="create-group-title" className="mt-2 text-xl font-semibold">{t.createGroupTitle}</h2><p className="mt-2 text-sm leading-6 text-[#6e655f]">{t.createGroupIntro}</p></div><button type="button" onClick={() => setShowCreateGroup(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div><label htmlFor="group-name" className="mt-6 block text-sm font-medium">{t.groupName}</label><input id="group-name" autoFocus required maxLength={60} value={groupDraft} onChange={(event) => setGroupDraft(event.target.value)} placeholder={t.groupNamePlaceholder} className="mt-2 h-11 w-full rounded-lg border border-[#e4dfdb] px-3 text-sm outline-none focus:border-[#92626b]" /><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setShowCreateGroup(false)} className="rounded-lg border border-[#e4dfdb] px-4 py-2.5 text-sm font-medium text-[#5f5652]">{t.cancel}</button><button type="submit" className="rounded-lg bg-[#7a3c47] px-4 py-2.5 text-sm font-semibold text-white">{t.create}</button></div></form></div>}
+      {showCreateGroup && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4"><form role="dialog" aria-modal="true" aria-labelledby="create-group-title" data-accessible-dialog="group-dialog" tabIndex={-1} onSubmit={createGroup} className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{t.yourGroups}</p><h2 id="create-group-title" className="mt-2 text-xl font-semibold">{t.createGroupTitle}</h2><p className="mt-2 text-sm leading-6 text-[#6e655f]">{t.createGroupIntro}</p></div><button type="button" onClick={() => setShowCreateGroup(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div><label htmlFor="group-name" className="mt-6 block text-sm font-medium">{t.groupName}</label><input id="group-name" autoFocus required maxLength={60} value={groupDraft} onChange={(event) => setGroupDraft(event.target.value)} placeholder={t.groupNamePlaceholder} className="mt-2 h-11 w-full rounded-lg border border-[#e4dfdb] px-3 text-sm outline-none focus:border-[#92626b]" /><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setShowCreateGroup(false)} className="rounded-lg border border-[#e4dfdb] px-4 py-2.5 text-sm font-medium text-[#5f5652]">{t.cancel}</button><button type="submit" className="rounded-lg bg-[#7a3c47] px-4 py-2.5 text-sm font-semibold text-white">{t.create}</button></div></form></div>}
 
       {showAddFriend && activeGroup && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4">
-        <form role="dialog" aria-modal="true" aria-labelledby="add-friend-title" onSubmit={addFriend} className="w-full max-w-md rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl">
+        <form role="dialog" aria-modal="true" aria-labelledby="add-friend-title" data-accessible-dialog="invite-dialog" tabIndex={-1} onSubmit={addFriend} className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl">
           <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{activeGroup.name}</p><h2 id="add-friend-title" className="mt-2 text-xl font-semibold">{t.addFriend}</h2><p className="mt-2 text-sm leading-6 text-[#6e655f]">{cloudUser ? t.groupCloudNote : t.groupPreviewNote}</p></div><button type="button" onClick={() => setShowAddFriend(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div>
           {inviteLink ? <div className="mt-5 rounded-lg bg-[#f5f1ee] p-4">
             <p className="text-sm font-medium text-[#43383a]">{t.inviteReady.replace("{email}", inviteEmail)}</p>
@@ -1428,7 +1490,7 @@ export default function Home() {
         </form>
       </div>}
 
-      {selectedProfile && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4"><div role="dialog" aria-modal="true" aria-labelledby="member-profile-title" className="w-full max-w-sm rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl"><div className="flex items-start justify-between"><div className="flex items-center gap-3"><Avatar name={selectedProfile.name} /><div><h2 id="member-profile-title" className="font-semibold">{selectedProfile.name}</h2><p className="mt-0.5 text-xs text-[#6e655f]">{selectedProfile.email || t.profile}</p></div></div><button type="button" onClick={() => setSelectedProfile(null)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div><div className="mt-5 rounded-lg bg-[#f5f1ee] p-4"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#6e655f]">{t.profilePreview}</p><p className="mt-2 text-sm font-medium text-[#43383a]">{selectedProfile.role === "owner" ? t.owner : t.member}</p>{activeGroup && <p className="mt-1 text-xs text-[#6e655f]">{activeGroup.name} · {activeGroup.restaurants.length} {t.addedPlaces.toLowerCase()}</p>}{selectedProfile.email && <p className="mt-3 break-all text-xs text-[#6e655f]">{selectedProfile.email}</p>}</div><p className="mt-4 text-xs leading-5 text-[#6e655f]">{cloudUser ? t.groupCloudNote : t.memberPending}</p>{selectedProfile.role === "member" && activeGroup && (!cloudUser || activeGroup.members.some((member) => member.id === cloudUser.id && member.role === "owner")) && <button type="button" onClick={() => removeFriend(selectedProfile.id)} className="mt-4 rounded-md border border-[#ead6d3] px-3 py-2 text-xs font-medium text-[#964850] hover:bg-[#fcf5f4]">{t.removeMember}</button>}</div></div>}
+      {selectedProfile && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4"><div role="dialog" aria-modal="true" aria-labelledby="member-profile-title" data-accessible-dialog="profile-dialog" tabIndex={-1} className="w-full max-w-sm rounded-xl border border-[#e6e0dc] bg-white p-6 shadow-xl"><div className="flex items-start justify-between"><div className="flex items-center gap-3"><Avatar name={selectedProfile.name} /><div><h2 id="member-profile-title" className="font-semibold">{selectedProfile.name}</h2><p className="mt-0.5 text-xs text-[#6e655f]">{selectedProfile.email || t.profile}</p></div></div><button type="button" onClick={() => setSelectedProfile(null)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div><div className="mt-5 rounded-lg bg-[#f5f1ee] p-4"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#6e655f]">{t.profilePreview}</p><p className="mt-2 text-sm font-medium text-[#43383a]">{selectedProfile.role === "owner" ? t.owner : t.member}</p>{activeGroup && <p className="mt-1 text-xs text-[#6e655f]">{activeGroup.name} · {activeGroup.restaurants.length} {t.addedPlaces.toLowerCase()}</p>}{selectedProfile.email && <p className="mt-3 break-all text-xs text-[#6e655f]">{selectedProfile.email}</p>}</div><p className="mt-4 text-xs leading-5 text-[#6e655f]">{cloudUser ? t.groupCloudNote : t.memberPending}</p>{selectedProfile.role === "member" && activeGroup && (!cloudUser || activeGroup.members.some((member) => member.id === cloudUser.id && member.role === "owner")) && <button type="button" onClick={() => removeFriend(selectedProfile.id)} className="mt-4 rounded-md border border-[#ead6d3] px-3 py-2 text-xs font-medium text-[#964850] hover:bg-[#fcf5f4]">{t.removeMember}</button>}</div></div>}
     </main>
   );
 }

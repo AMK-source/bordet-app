@@ -19,7 +19,7 @@ Cloud accounts and shared groups require a Supabase project. Without its public 
 ## Enable Cloud Accounts and Groups
 
 1. Create a Supabase project and configure its Auth email templates, site URL, and allowed redirect URLs for the deployed Bordet domain and local development.
-2. Copy `.env.local.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Set the same variables in Vercel. The app uses row-level security; do not add the Supabase service-role key to client or Vercel public variables.
+2. Copy `.env.local.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Set the same variables in Vercel. Legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` values are also supported. The app uses row-level security; never expose the Supabase secret/service-role key in a `NEXT_PUBLIC_` variable.
 3. Apply `supabase/migrations/202611270001_live_groups.sql` in the Supabase SQL editor or with the Supabase CLI. The migration creates profiles, groups, restaurants, personal ratings, invitation acceptance, row-level security policies, and Realtime publication entries. It adds missing columns to an existing `profiles` table without removing profile rows. It replaces older `restaurants` and `group_members` tables only when they are empty; if either contains data, it stops so that data can be migrated deliberately. Restaurant rows include optional latitude and longitude coordinates.
 4. Deploy the app. Create an account, then test group creation, invitation acceptance with the invited email, shared restaurant changes, export, and account deletion.
 
@@ -30,10 +30,9 @@ See [Privacy and data](/privacy) for what the app stores. Before opening the ser
 ## Tech Stack
 
 - **Frontend**: Next.js 15, React 19, Tailwind CSS
-- **Backend**: Supabase (PostgreSQL + Auth)
-- **ORM**: Drizzle ORM
-- **Styling**: Tailwind CSS, shadcn/ui components
-- **Validation**: Zod
+- **Backend**: Supabase PostgreSQL, Auth, and Realtime
+- **Database tooling**: Drizzle ORM and Postgres.js
+- **Icons**: Lucide React
 
 ## Getting Started
 
@@ -60,11 +59,11 @@ Guest preview and worldwide search work without Supabase credentials. With Supab
 ## Project Structure
 
 ```
-app/              # Next.js app directory
-db/               # Database schema
-lib/              # Utilities and helpers
-components/       # React components
-drizzle/          # Migration files
+app/                     # Next.js pages, route handlers, and styles
+db/                      # Drizzle schema
+lib/                     # Supabase clients and cloud-space persistence
+public/                  # PWA icons and welcome image
+supabase/migrations/     # SQL setup and database migrations
 ```
 
 ## Development

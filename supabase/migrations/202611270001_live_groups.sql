@@ -277,6 +277,39 @@ alter table public.restaurants enable row level security;
 alter table public.restaurant_ratings enable row level security;
 alter table public.group_invitations enable row level security;
 
+-- Make reruns from the Supabase SQL editor safe after a partially completed run.
+do $$
+declare
+  existing_policy record;
+begin
+  for existing_policy in
+    select * from (values
+      ('profiles', 'Profiles visible to self and group members'),
+      ('profiles', 'Users update their own profile'),
+      ('dining_groups', 'Members read their groups'),
+      ('dining_groups', 'Authenticated users create groups'),
+      ('dining_groups', 'Owners update their groups'),
+      ('dining_groups', 'Owners delete their groups'),
+      ('group_members', 'Members read group membership'),
+      ('group_members', 'Members leave and owners manage membership'),
+      ('restaurants', 'Users read their own and shared restaurants'),
+      ('restaurants', 'Users add personal or group restaurants'),
+      ('restaurants', 'Owners and group members update restaurants'),
+      ('restaurants', 'Owners and group members delete restaurants'),
+      ('restaurant_ratings', 'Members read ratings for accessible restaurants'),
+      ('restaurant_ratings', 'Users add their own restaurant ratings'),
+      ('restaurant_ratings', 'Users update their own restaurant ratings'),
+      ('restaurant_ratings', 'Users delete their own restaurant ratings'),
+      ('group_invitations', 'Group members create invitations'),
+      ('group_invitations', 'Inviters and invitees read invitations'),
+      ('group_invitations', 'Group owners manage invitations')
+    ) as policies(table_name, policy_name)
+  loop
+    execute format('drop policy if exists %I on public.%I', existing_policy.policy_name, existing_policy.table_name);
+  end loop;
+end;
+$$;
+
 create policy "Profiles visible to self and group members"
 on public.profiles for select to authenticated
 using (

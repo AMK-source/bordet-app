@@ -195,7 +195,10 @@ function toRestaurantRow(restaurant: RestaurantRecord, userId: string, groupId: 
 }
 
 function toRestaurantUpdate(restaurant: RestaurantRecord, groupId: string | null) {
-  const { id: _id, owner_id: _ownerId, ...values } = toRestaurantRow(restaurant, "", groupId);
+  const row = toRestaurantRow(restaurant, "", groupId);
+  const { id, owner_id, ...values } = row;
+  void id;
+  void owner_id;
   return values;
 }
 

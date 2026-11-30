@@ -35,6 +35,11 @@ export default function ResetPasswordPage() {
   const t = copy[language];
 
   useEffect(() => {
+    const languageParam = new URLSearchParams(window.location.search).get("lang");
+    if (languageParam === "nb" || languageParam === "en") {
+      setLanguage(languageParam);
+      return;
+    }
     try {
       const stored = window.localStorage.getItem("bordet:profile:v1");
       if (stored) {
