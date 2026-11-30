@@ -39,6 +39,10 @@ type Restaurant = {
   address?: string;
   websiteUrl?: string;
   imageUrl?: string;
+  imageAttribution?: string;
+  imageLicense?: string;
+  imageLicenseUrl?: string;
+  imageSourceUrl?: string;
   mapUrl?: string;
   openStreetMapUrl?: string;
   latitude?: number;
@@ -55,6 +59,10 @@ type WorldwideRestaurant = {
   openStreetMapUrl: string;
   websiteUrl?: string;
   imageUrl?: string;
+  imageAttribution?: string;
+  imageLicense?: string;
+  imageLicenseUrl?: string;
+  imageSourceUrl?: string;
   latitude: number;
   longitude: number;
   distanceMeters?: number;
@@ -119,6 +127,7 @@ const messages = {
     verificationSent: "Check your email to confirm your account, then sign in.",
     authError: "We could not sign you in. Check your details and try again.",
     cloudSyncError: "We could not save that change to your account. Try again in a moment.",
+    photoSchemaRequired: "To sync a licensed restaurant photo, apply the photo-credits migration from the project README in Supabase.",
     groupCloudNote: "This list is shared with the members of your group.",
     groupAverage: "Group average",
     inviteReady: "Invitation ready for {email}. Send it to let them join this group.",
@@ -217,7 +226,9 @@ const messages = {
     enterSearch: "Enter a restaurant name or a cuisine and city to search the world.",
     noWorldResults: "No restaurants found. Try a restaurant name or a city with cuisine, like “sushi in Tokyo”.",
     addressMissing: "Address not listed",
-    photoUnavailable: "No restaurant photo listed",
+    photoUnavailable: "No photo with reuse details listed",
+    photoBy: "Photo by",
+    photoSource: "Source",
     website: "Restaurant website",
     websiteNotListed: "Website not listed",
     saveToList: "Save to my list",
@@ -288,6 +299,7 @@ const messages = {
     verificationSent: "Sjekk e-posten for å bekrefte kontoen, og logg deretter inn.",
     authError: "Vi kunne ikke logge deg inn. Kontroller opplysningene og prøv igjen.",
     cloudSyncError: "Endringen kunne ikke lagres på kontoen din. Prøv igjen om litt.",
+    photoSchemaRequired: "For å synkronisere et lisensiert restaurantbilde må du først kjøre bilde-krediteringsmigrasjonen fra README-filen i Supabase.",
     groupCloudNote: "Denne listen deles med medlemmene i gruppen.",
     groupAverage: "Gruppens snitt",
     inviteReady: "Invitasjon klar for {email}. Send den for å invitere personen til gruppen.",
@@ -386,7 +398,9 @@ const messages = {
     enterSearch: "Skriv inn et restaurantnavn eller kjøkken og by for å søke globalt.",
     noWorldResults: "Ingen restauranter funnet. Prøv et navn eller kjøkken og by, som «sushi i Tokyo». ",
     addressMissing: "Adresse ikke oppgitt",
-    photoUnavailable: "Restaurantbilde ikke oppført",
+    photoUnavailable: "Ingen bilder med gjenbruksinformasjon oppført",
+    photoBy: "Foto av",
+    photoSource: "Kilde",
     website: "Restaurantens nettside",
     websiteNotListed: "Nettside ikke oppført",
     saveToList: "Lagre på listen min",
@@ -993,7 +1007,7 @@ export default function Home() {
     if (cloudClient && cloudUser) {
       void persistRestaurantChanges(cloudClient, cloudUser.id, activeGroupId, previous, next)
         .then(() => setCloudError(""))
-        .catch(() => setCloudError(t.cloudSyncError));
+        .catch((error: unknown) => setCloudError(isPhotoSchemaError(error) ? t.photoSchemaRequired : t.cloudSyncError));
     }
   }
 
@@ -1066,6 +1080,10 @@ export default function Home() {
         address: result.address,
         websiteUrl: result.websiteUrl,
         imageUrl: result.imageUrl,
+        imageAttribution: result.imageAttribution,
+        imageLicense: result.imageLicense,
+        imageLicenseUrl: result.imageLicenseUrl,
+        imageSourceUrl: result.imageSourceUrl,
         mapUrl: result.openStreetMapUrl,
         openStreetMapUrl: result.openStreetMapUrl,
         latitude: result.latitude,
@@ -1401,7 +1419,7 @@ export default function Home() {
 
             <div id="restaurants" className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
               {searchMode === "list" && visibleRestaurants.map((restaurant) => <article key={restaurant.id} className="rounded-2xl border border-[#e8e2de] bg-white p-4 shadow-[0_8px_28px_-24px_rgba(43,32,34,.3)] transition hover:border-[#ded2d1] hover:shadow-[0_12px_32px_-22px_rgba(43,32,34,.4)] sm:rounded-xl sm:shadow-none sm:hover:shadow-[0_8px_24px_-20px_rgba(43,32,34,.35)]">
-                {restaurant.imageUrl && <div className="-mx-4 -mt-4 mb-4 overflow-hidden rounded-t-lg"><RestaurantPhoto imageUrl={restaurant.imageUrl} name={restaurant.name} missingLabel={t.photoUnavailable} /></div>}
+                {(restaurant.imageUrl || restaurant.imageLicense) && <div className="-mx-4 -mt-4 mb-4 overflow-hidden rounded-t-lg"><RestaurantPhoto imageUrl={restaurant.imageUrl} name={restaurant.name} missingLabel={t.photoUnavailable} creditLabel={t.photoBy} sourceLabel={t.photoSource} imageAttribution={restaurant.imageAttribution} imageLicense={restaurant.imageLicense} imageLicenseUrl={restaurant.imageLicenseUrl} imageSourceUrl={restaurant.imageSourceUrl} /></div>}
                 <div className="flex items-center justify-between gap-3"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-[#edf0f3] text-[#5b6577]" : "bg-[#f4eee5] text-[#725827]"}`}>{restaurant.status === "Been there" ? t.beenThere : t.wantToTry}</span>{restaurant.rating && <span className="flex items-center gap-1 text-xs font-semibold text-[#4c4440]"><Star size={13} className="fill-[#bf9850] text-[#bf9850]" />{restaurant.rating}/6</span>}</div>
                 <h2 className="mt-4 truncate text-[17px] font-semibold tracking-[-.02em]">{restaurant.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{restaurant.cuisine}</p>
                 {activeGroup && restaurant.ratingAverage !== undefined && (restaurant.ratingCount ?? 0) > 0 && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#faf6ed] px-2.5 py-1 text-[11px] text-[#645437]"><Star size={12} className="fill-[#bf9850] text-[#bf9850]" /><span>{t.groupRating}</span><strong className="font-semibold">{restaurant.ratingAverage.toFixed(1)}/6</strong><span className="text-[#847758]">· {t.ratingsCount(restaurant.ratingCount ?? 0)}</span></p>}
@@ -1430,7 +1448,7 @@ export default function Home() {
               const mapUrl = safeExternalHref(result.openStreetMapUrl);
               const websiteUrl = safeExternalHref(result.websiteUrl);
               return <article key={result.id} className="mt-4 overflow-hidden rounded-lg border border-[#e6e0dc] bg-white">
-                <RestaurantPhoto imageUrl={result.imageUrl} name={result.name} missingLabel={t.photoUnavailable} />
+                <RestaurantPhoto imageUrl={result.imageUrl} name={result.name} missingLabel={t.photoUnavailable} creditLabel={t.photoBy} sourceLabel={t.photoSource} imageAttribution={result.imageAttribution} imageLicense={result.imageLicense} imageLicenseUrl={result.imageLicenseUrl} imageSourceUrl={result.imageSourceUrl} />
                 <div className="p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#6e655f]">OpenStreetMap</p>{result.distanceMeters !== undefined && <span className="rounded-full bg-[#f5f0ed] px-2.5 py-1 text-[10px] font-semibold text-[#70424a]">{t.distanceAway(formatDistance(result.distanceMeters))}</span>}</div><h2 className="mt-2 truncate text-[17px] font-semibold">{result.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{result.cuisine}</p>
                   <p className="mt-4 flex items-start gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#92626b]" />{address && mapUrl ? <a href={mapUrl} target="_blank" rel="noreferrer noopener" className="underline decoration-[#d1c8c4] underline-offset-4">{address}</a> : address || t.addressMissing}</p>
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#f1ece9] pt-3"><button type="button" disabled={saved} onClick={() => saveWorldRestaurant(result)} className="rounded-md bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] disabled:cursor-default disabled:opacity-60">{saved ? (activeGroup ? t.savedToGroup : t.savedToList) : (activeGroup ? t.saveToGroup : t.saveToList)}</button><div className="flex flex-wrap items-center gap-3">{getDirectionsUrl(result.latitude, result.longitude) && <a href={getDirectionsUrl(result.latitude, result.longitude)} target="_blank" rel="noreferrer noopener" className="text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4">{t.directions}</a>}{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}{websiteUrl ? <a href={websiteUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4"><ExternalLink size={13} />{t.website}</a> : <span className="text-xs text-[#6e655f]">{t.websiteNotListed}</span>}</div></div>
@@ -1556,14 +1574,48 @@ function formatDistance(distanceMeters: number) {
   return distanceMeters < 1000 ? `${Math.round(distanceMeters)} m` : `${(distanceMeters / 1000).toFixed(1)} km`;
 }
 
-function RestaurantPhoto({ imageUrl, name, missingLabel }: { imageUrl?: string; name: string; missingLabel: string }) {
+function isPhotoSchemaError(error: unknown) {
+  if (!error || typeof error !== "object" || !("message" in error) || typeof error.message !== "string") return false;
+  return /image_(?:attribution|license(?:_url)?|source_url)/i.test(error.message);
+}
+
+function RestaurantPhoto({
+  imageUrl,
+  name,
+  missingLabel,
+  creditLabel,
+  sourceLabel,
+  imageAttribution,
+  imageLicense,
+  imageLicenseUrl,
+  imageSourceUrl,
+}: {
+  imageUrl?: string;
+  name: string;
+  missingLabel: string;
+  creditLabel: string;
+  sourceLabel: string;
+  imageAttribution?: string;
+  imageLicense?: string;
+  imageLicenseUrl?: string;
+  imageSourceUrl?: string;
+}) {
   const [failed, setFailed] = useState(false);
   const safeImageUrl = safeExternalHref(imageUrl, false);
+  const safeSourceUrl = safeExternalHref(imageSourceUrl, false);
+  const safeLicenseUrl = safeExternalHref(imageLicenseUrl, false);
 
-  if (safeImageUrl && !failed) {
-    return <div className="relative h-40 w-full overflow-hidden bg-[#f3e9e9]">
-      <Image src={safeImageUrl} alt={name} fill sizes="(max-width: 640px) 100vw, (max-width: 1200px) 50vw, 33vw" unoptimized onError={() => setFailed(true)} className="object-cover" />
-    </div>;
+  if (safeImageUrl && imageLicense && safeSourceUrl && !failed) {
+    return <figure>
+      <div className="relative h-40 w-full overflow-hidden bg-[#f3e9e9]">
+        <Image src={safeImageUrl} alt={name} fill sizes="(max-width: 640px) 100vw, (max-width: 1200px) 50vw, 33vw" unoptimized onError={() => setFailed(true)} className="object-cover" />
+      </div>
+      <figcaption className="bg-[#fbf9f7] px-3 py-2 text-[10px] leading-4 text-[#6e655f]">
+        {creditLabel} {imageAttribution || "Wikimedia Commons"}
+        {" · "}{safeLicenseUrl ? <a href={safeLicenseUrl} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">{imageLicense}</a> : imageLicense}
+        {" · "}<a href={safeSourceUrl} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">{sourceLabel}</a>
+      </figcaption>
+    </figure>;
   }
 
   return <div role="img" aria-label={`${name}. ${missingLabel}`} className="flex h-40 w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#f5efed] to-[#eee5e3] text-[#70424a]">
@@ -1587,6 +1639,10 @@ function isRestaurant(value: unknown): value is Restaurant {
     (restaurant.address === undefined || typeof restaurant.address === "string") &&
     (restaurant.websiteUrl === undefined || typeof restaurant.websiteUrl === "string") &&
     (restaurant.imageUrl === undefined || typeof restaurant.imageUrl === "string") &&
+    (restaurant.imageAttribution === undefined || typeof restaurant.imageAttribution === "string") &&
+    (restaurant.imageLicense === undefined || typeof restaurant.imageLicense === "string") &&
+    (restaurant.imageLicenseUrl === undefined || typeof restaurant.imageLicenseUrl === "string") &&
+    (restaurant.imageSourceUrl === undefined || typeof restaurant.imageSourceUrl === "string") &&
     (restaurant.mapUrl === undefined || typeof restaurant.mapUrl === "string") &&
     (restaurant.externalPlaceId === undefined || typeof restaurant.externalPlaceId === "string") &&
     (restaurant.openStreetMapUrl === undefined || typeof restaurant.openStreetMapUrl === "string") &&
@@ -1613,7 +1669,12 @@ function isLegacyRestaurant(value: unknown): value is LegacyRestaurant {
     (restaurant.status === "Want to try" || restaurant.status === "Been there") &&
     (restaurant.rating === undefined || (typeof restaurant.rating === "number" && restaurant.rating >= 1 && restaurant.rating <= 10)) &&
     typeof restaurant.color === "string" &&
-    typeof restaurant.symbol === "string";
+    typeof restaurant.symbol === "string" &&
+    (restaurant.imageUrl === undefined || typeof restaurant.imageUrl === "string") &&
+    (restaurant.imageAttribution === undefined || typeof restaurant.imageAttribution === "string") &&
+    (restaurant.imageLicense === undefined || typeof restaurant.imageLicense === "string") &&
+    (restaurant.imageLicenseUrl === undefined || typeof restaurant.imageLicenseUrl === "string") &&
+    (restaurant.imageSourceUrl === undefined || typeof restaurant.imageSourceUrl === "string");
 }
 
 function isLegacyDiningGroup(value: unknown): value is Omit<DiningGroup, "restaurants"> & { restaurants: LegacyRestaurant[] } {

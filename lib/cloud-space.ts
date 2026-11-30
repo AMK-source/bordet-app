@@ -16,6 +16,10 @@ export type RestaurantRecord = {
   address?: string;
   websiteUrl?: string;
   imageUrl?: string;
+  imageAttribution?: string;
+  imageLicense?: string;
+  imageLicenseUrl?: string;
+  imageSourceUrl?: string;
   mapUrl?: string;
   latitude?: number;
   longitude?: number;
@@ -168,6 +172,10 @@ function mapRestaurant(row: Record<string, unknown>, ratings: Array<Record<strin
     address: typeof row.address === "string" ? row.address : undefined,
     websiteUrl: typeof row.website_url === "string" ? row.website_url : undefined,
     imageUrl: typeof row.image_url === "string" ? row.image_url : undefined,
+    imageAttribution: typeof row.image_attribution === "string" ? row.image_attribution : undefined,
+    imageLicense: typeof row.image_license === "string" ? row.image_license : undefined,
+    imageLicenseUrl: typeof row.image_license_url === "string" ? row.image_license_url : undefined,
+    imageSourceUrl: typeof row.image_source_url === "string" ? row.image_source_url : undefined,
     mapUrl: typeof row.map_url === "string" ? row.map_url : undefined,
     latitude: typeof row.latitude === "number" ? row.latitude : undefined,
     longitude: typeof row.longitude === "number" ? row.longitude : undefined,
@@ -188,6 +196,12 @@ function toRestaurantRow(restaurant: RestaurantRecord, userId: string, groupId: 
     address: restaurant.address ?? "",
     website_url: restaurant.websiteUrl ?? null,
     image_url: restaurant.imageUrl ?? null,
+    ...(restaurant.imageLicense ? {
+      image_attribution: restaurant.imageAttribution ?? null,
+      image_license: restaurant.imageLicense,
+      image_license_url: restaurant.imageLicenseUrl ?? null,
+      image_source_url: restaurant.imageSourceUrl ?? null,
+    } : {}),
     map_url: restaurant.mapUrl ?? null,
     latitude: restaurant.latitude ?? null,
     longitude: restaurant.longitude ?? null,
@@ -222,5 +236,7 @@ function restaurantFieldsChanged(left: RestaurantRecord, right: RestaurantRecord
   return left.name !== right.name || left.cuisine !== right.cuisine || left.neighborhood !== right.neighborhood ||
     left.note !== right.note || left.status !== right.status || left.address !== right.address ||
     left.websiteUrl !== right.websiteUrl || left.imageUrl !== right.imageUrl || left.mapUrl !== right.mapUrl ||
+    left.imageAttribution !== right.imageAttribution || left.imageLicense !== right.imageLicense ||
+    left.imageLicenseUrl !== right.imageLicenseUrl || left.imageSourceUrl !== right.imageSourceUrl ||
     left.latitude !== right.latitude || left.longitude !== right.longitude;
 }

@@ -64,13 +64,40 @@ type RestaurantResult = {
   openStreetMapUrl: string;
   websiteUrl?: string;
   imageUrl?: string;
+  imageAttribution?: string;
+  imageLicense?: string;
+  imageLicenseUrl?: string;
+  imageSourceUrl?: string;
   latitude: number;
   longitude: number;
   distanceMeters?: number;
 };
 
+type CommonsMetadata = {
+  thumbUrl: string;
+  sourceUrl: string;
+  attribution: string;
+  license: string;
+  licenseUrl?: string;
+};
+
+type CommonsPage = {
+  title?: string;
+  imageinfo?: Array<{
+    thumburl?: string;
+    descriptionurl?: string;
+    extmetadata?: Record<string, { value?: string }>;
+  }>;
+};
+
 const RESTAURANT_TAGS = new Set(["restaurant"]);
-const PHOTON_USER_AGENT = "Bordet/0.1 (global restaurant discovery)";
+const SEARCH_CONTACT_INPUT = process.env.NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL?.trim() || "aron_knott@outlook.com";
+const SEARCH_CONTACT = SEARCH_CONTACT_INPUT && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(SEARCH_CONTACT_INPUT)
+  ? SEARCH_CONTACT_INPUT
+  : undefined;
+const PHOTON_USER_AGENT = SEARCH_CONTACT
+  ? `Bordet/0.1 (restaurant search; contact: ${SEARCH_CONTACT})`
+  : "Bordet/0.1 (restaurant search; https://github.com/AMK-source/bordet-app)";
 const NEARBY_RADIUS_METERS = 5000;
 const NEARBY_LIMIT = 100;
 
@@ -91,7 +118,7 @@ export async function GET(request: NextRequest) {
     if (!rawLatitude?.trim() || !rawLongitude?.trim() || !isValidCoordinates(latitude, longitude)) {
       return NextResponse.json({ error: "A valid location is required for nearby search." }, { status: 400 });
     }
-    return searchNearby(query, latitude, longitude);
+    return searchNearby(query, roundCoordinate(latitude), roundCoordinate(longitude));
   }
 
   if (query.length < 2) {
@@ -107,7 +134,7 @@ export async function GET(request: NextRequest) {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": PHOTON_USER_AGENT },
-      signal: AbortSignal.timeout(5500),
+      signal: AbortSignal.timeout(4000),
       next: { revalidate: 900 },
     });
     if (!response.ok) return searchError();
@@ -154,6 +181,14 @@ export async function GET(request: NextRequest) {
     });
 
     const osmTags = await fetchOsmTags(candidates);
+    const imageTitles = [...new Set(candidates.flatMap((candidate) => {
+      const tags = osmTags.get(`${candidate.elementType}/${candidate.elementId}`) ?? {};
+      const title = getCommonsFileTitle(tags.wikimedia_commons)
+        ?? getCommonsFileTitle(tags.image)
+        ?? getCommonsFileTitle(candidate.photonImage);
+      return title ? [title] : [];
+    }))].slice(0, 50);
+    const commonsPhotos = await fetchCommonsPhotos(imageTitles);
     const results = candidates.map((candidate): RestaurantResult => {
       const tags = osmTags.get(`${candidate.elementType}/${candidate.elementId}`) ?? {};
       const houseNumber = tags["addr:housenumber"] ?? candidate.addressParts.houseNumber;
@@ -165,6 +200,10 @@ export async function GET(request: NextRequest) {
       const websiteUrl = [tags.website, tags["contact:website"], tags.url, tags["contact:url"], candidate.photonWebsite]
         .map((value) => normalizeExternalUrl(value, true))
         .find((value) => value !== undefined);
+      const imageTitle = getCommonsFileTitle(tags.wikimedia_commons)
+        ?? getCommonsFileTitle(tags.image)
+        ?? getCommonsFileTitle(candidate.photonImage);
+      const photo = imageTitle ? commonsPhotos.get(imageTitle) : undefined;
 
       return {
         id: candidate.id,
@@ -175,7 +214,11 @@ export async function GET(request: NextRequest) {
         country: candidate.country || tags["addr:country"] || "",
         openStreetMapUrl: candidate.openStreetMapUrl,
         websiteUrl,
-        imageUrl: getImageUrl(tags.image ?? candidate.photonImage, tags.wikimedia_commons),
+        imageUrl: photo?.thumbUrl,
+        imageAttribution: photo?.attribution,
+        imageLicense: photo?.license,
+        imageLicenseUrl: photo?.licenseUrl,
+        imageSourceUrl: photo?.sourceUrl,
         latitude: candidate.latitude,
         longitude: candidate.longitude,
       };
@@ -197,14 +240,20 @@ async function searchNearby(query: string, latitude: number, longitude: number) 
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": PHOTON_USER_AGENT },
-      signal: AbortSignal.timeout(8000),
-      cache: "no-store",
+      signal: AbortSignal.timeout(6500),
+      next: { revalidate: 120 },
     });
     if (!response.ok) return searchError();
 
     const data = await response.json() as { elements?: OsmElement[] };
+    const elements = data.elements ?? [];
+    const imageTitles = [...new Set(elements.flatMap((element) => {
+      const title = getCommonsFileTitle(element.tags?.wikimedia_commons) ?? getCommonsFileTitle(element.tags?.image);
+      return title ? [title] : [];
+    }))].slice(0, 50);
+    const commonsPhotos = await fetchCommonsPhotos(imageTitles);
     const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean);
-    const results = (data.elements ?? []).flatMap((element): RestaurantResult[] => {
+    const results = elements.flatMap((element): RestaurantResult[] => {
       const tags = element.tags;
       if (!tags?.name || !element.type || element.id === undefined) return [];
       const restaurantLatitude = Number(element.lat ?? element.center?.lat);
@@ -221,6 +270,8 @@ async function searchNearby(query: string, latitude: number, longitude: number) 
       ].filter(Boolean).join(", ");
       const searchable = normalizeSearchText([tags.name, cuisine, address, tags["addr:suburb"], tags["addr:city"]].filter(Boolean).join(" "));
       if (terms.some((term) => !searchable.includes(term))) return [];
+      const imageTitle = getCommonsFileTitle(tags.wikimedia_commons) ?? getCommonsFileTitle(tags.image);
+      const photo = imageTitle ? commonsPhotos.get(imageTitle) : undefined;
 
       const elementType = element.type;
       if (elementType !== "node" && elementType !== "way" && elementType !== "relation") return [];
@@ -235,7 +286,11 @@ async function searchNearby(query: string, latitude: number, longitude: number) 
         websiteUrl: [tags.website, tags["contact:website"], tags.url, tags["contact:url"]]
           .map((value) => normalizeExternalUrl(value, true))
           .find((value) => value !== undefined),
-        imageUrl: getImageUrl(tags.image, tags.wikimedia_commons),
+        imageUrl: photo?.thumbUrl,
+        imageAttribution: photo?.attribution,
+        imageLicense: photo?.license,
+        imageLicenseUrl: photo?.licenseUrl,
+        imageSourceUrl: photo?.sourceUrl,
         latitude: restaurantLatitude,
         longitude: restaurantLongitude,
         distanceMeters: calculateDistanceMeters(latitude, longitude, restaurantLatitude, restaurantLongitude),
@@ -259,14 +314,14 @@ async function fetchOsmTags(candidates: Candidate[]) {
     .map((candidate) => `${candidate.elementType}(id:${candidate.elementId});`);
   if (elementQueries.length === 0) return tagsByElement;
 
-  const query = `[out:json][timeout:4];(${elementQueries.join("")});out tags;`;
+  const query = `[out:json][timeout:3];(${elementQueries.join("")});out tags;`;
   const url = new URL("https://overpass-api.de/api/interpreter");
   url.searchParams.set("data", query);
 
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": PHOTON_USER_AGENT },
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(2500),
       next: { revalidate: 900 },
     });
     if (!response.ok) return tagsByElement;
@@ -280,6 +335,68 @@ async function fetchOsmTags(candidates: Candidate[]) {
     // Return Photon results without extra metadata if the tag lookup is unavailable.
   }
   return tagsByElement;
+}
+
+async function fetchCommonsPhotos(fileTitles: string[]) {
+  const photos = new Map<string, CommonsMetadata>();
+  if (fileTitles.length === 0) return photos;
+
+  for (let offset = 0; offset < fileTitles.length; offset += 50) {
+    const url = new URL("https://commons.wikimedia.org/w/api.php");
+    url.searchParams.set("action", "query");
+    url.searchParams.set("format", "json");
+    url.searchParams.set("formatversion", "2");
+    url.searchParams.set("prop", "imageinfo");
+    url.searchParams.set("iiprop", "url|extmetadata");
+    url.searchParams.set("iiurlwidth", "900");
+    url.searchParams.set("redirects", "1");
+    url.searchParams.set("maxlag", "5");
+    url.searchParams.set("titles", fileTitles.slice(offset, offset + 50).join("|"));
+
+    try {
+      const response = await fetch(url, {
+        headers: { "User-Agent": PHOTON_USER_AGENT },
+        signal: AbortSignal.timeout(2500),
+        next: { revalidate: 86400 },
+      });
+      if (!response.ok) continue;
+
+      const data = await response.json() as { query?: { pages?: CommonsPage[] } };
+      for (const page of data.query?.pages ?? []) {
+        const fileTitle = page.title;
+        const imageInfo = page.imageinfo?.[0];
+        const metadata = imageInfo?.extmetadata;
+        if (!fileTitle || !imageInfo?.thumburl || !imageInfo.descriptionurl || !metadata) continue;
+
+        const thumbUrl = normalizeExternalUrl(imageInfo.thumburl, false);
+        const sourceUrl = normalizeExternalUrl(imageInfo.descriptionurl, false);
+        if (!thumbUrl || !sourceUrl || new URL(thumbUrl).hostname !== "upload.wikimedia.org" || new URL(sourceUrl).hostname !== "commons.wikimedia.org") continue;
+
+        const license = cleanMetadataText(metadata.LicenseShortName?.value);
+        const licenseUrl = normalizeExternalUrl(metadata.LicenseUrl?.value, false);
+        if (!license) continue;
+
+        const attribution = cleanMetadataText(metadata.Attribution?.value)
+          || cleanMetadataText(metadata.Artist?.value)
+          || cleanMetadataText(metadata.Credit?.value);
+        const publicDomain = /public domain|cc0/i.test(license);
+        if (!attribution && !publicDomain) continue;
+
+        const normalizedTitle = getCommonsFileTitle(fileTitle);
+        if (!normalizedTitle) continue;
+        photos.set(normalizedTitle, {
+          thumbUrl,
+          sourceUrl,
+          attribution: attribution || "Wikimedia Commons",
+          license,
+          licenseUrl,
+        });
+      }
+    } catch {
+      // Restaurant results remain usable without an image if Commons is unavailable.
+    }
+  }
+  return photos;
 }
 
 function formatCuisine(value?: string) {
@@ -308,25 +425,42 @@ function searchError() {
   return NextResponse.json({ error: "The worldwide restaurant directory is temporarily unavailable." }, { status: 502 });
 }
 
-function getImageUrl(imageTag?: string, commonsTag?: string) {
-  const direct = imageTag?.trim();
-  if (direct) {
-    const commonsFile = getCommonsFileUrl(direct);
-    if (commonsFile) return commonsFile;
-    const normalized = normalizeExternalUrl(direct, false);
-    if (normalized) return normalized;
+function getCommonsFileTitle(value?: string) {
+  const raw = value?.trim();
+  if (!raw || raw.length > 300) return undefined;
+
+  let title = raw;
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const url = new URL(raw);
+      if (url.hostname !== "commons.wikimedia.org") return undefined;
+      const fileTitle = url.pathname.match(/^\/wiki\/(File:.+)$/i);
+      if (!fileTitle) return undefined;
+      title = decodeURIComponent(fileTitle[1]);
+    } catch {
+      return undefined;
+    }
   }
-  return commonsTag ? getCommonsFileUrl(commonsTag) : undefined;
+
+  if (!/^File:/i.test(title) || /^Category:/i.test(title)) return undefined;
+  const fileName = title.slice(title.indexOf(":") + 1).replace(/_/g, " ").trim();
+  if (!fileName || /[\u0000-\u001f]/.test(fileName)) return undefined;
+  return `File:${fileName}`;
 }
 
-function getCommonsFileUrl(value: string) {
-  let fileName = value.trim();
-  const filePage = fileName.match(/(?:^|\/)(?:File:)(.+)$/i);
-  if (filePage) fileName = filePage[1].split(/[?#]/)[0];
-  if (!/^File:/i.test(fileName)) return undefined;
-  fileName = fileName.replace(/^File:/i, "").trim();
-  if (!fileName || /^Category:/i.test(fileName)) return undefined;
-  return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(fileName)}?width=900`;
+function cleanMetadataText(value?: string) {
+  return value
+    ?.replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function roundCoordinate(value: number) {
+  return Math.round(value * 1000) / 1000;
 }
 
 function normalizeExternalUrl(value: string | undefined, allowHttp: boolean) {

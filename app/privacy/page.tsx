@@ -17,11 +17,13 @@ const copy = {
     invitationsTitle: "Invitations",
     invitations: "A group invitation stores the recipient's email address and a private link token. The link is usable for seven days and only the invited email address can accept it. The app opens your mail application to send the link; it does not send invitation emails itself. Expired invitation records may remain until the inviter or group owner removes them.",
     searchTitle: "Restaurant search and external links",
-    search: "Search text is sent to Photon and OpenStreetMap's Overpass service to find restaurant records and their available details. If you choose nearby search, your location is rounded to about 100 metres before it is sent to OpenStreetMap to find restaurants within 5 km. Bordet does not save it to your profile or restaurant list. Place information and image availability depend on OpenStreetMap contributors. Restaurant images may load from the image source listed for a place. Map and restaurant website links open third-party services, which have their own privacy policies.",
+    search: "Search text passes through Bordet's search route and is sent to Photon and OpenStreetMap's Overpass service to find restaurant records and available details. If you choose nearby search, your location is rounded to about 100 metres before it is sent through Bordet to OpenStreetMap to find restaurants within 5 km. Lookups for the same rounded area may be temporarily cached for up to two minutes to reduce repeated provider requests. Bordet does not save your location to your profile or restaurant list. Place information comes from OpenStreetMap contributors. Photos are displayed only when Wikimedia Commons provides reuse terms; credit and license links appear with the image. Map and restaurant website links open third-party services, which have their own privacy policies.",
     rightsTitle: "Export and deletion",
     rights: "Signed-in users can download a JSON copy of their profile, lists, and groups from the account panel. Deleting an account removes its profile, personal lists, ratings, and memberships. Groups owned by that account and their lists are also deleted. Guest data stays in the browser until its site data is cleared.",
-    securityTitle: "Security and contact",
-    security: "Cloud tables use Supabase row-level security so accounts can only access their own lists and groups they belong to. The app operator must publish a private contact method for data requests before opening Bordet to the public. This page describes the current implementation and is not a substitute for a jurisdiction-specific legal review.",
+    securityTitle: "Security",
+    security: "Cloud tables use Supabase row-level security so accounts can only access their own lists and groups they belong to. This page describes the current implementation and is not a substitute for a jurisdiction-specific legal review.",
+    contactTitle: "Privacy contact",
+    contactEmailMissing: "A contact email for privacy requests has not been configured yet.",
     back: "Back to Bordet",
     change: "Les på norsk",
   },
@@ -35,20 +37,25 @@ const copy = {
     invitationsTitle: "Invitasjoner",
     invitations: "En gruppeinvitasjon lagrer mottakerens e-postadresse og en privat lenke. Lenken virker i sju dager, og bare den inviterte e-postadressen kan godta den. Appen åpner e-postprogrammet ditt for å sende lenken; den sender ikke e-post selv. Utløpte invitasjoner kan bli lagret til den som inviterte eller gruppeieren fjerner dem.",
     searchTitle: "Restaurantsøk og eksterne lenker",
-    search: "Søketeksten sendes til Photon og OpenStreetMaps Overpass-tjeneste for å finne restauranter og tilgjengelige opplysninger. Hvis du velger søk i nærheten, avrundes posisjonen din til omtrent 100 meter før den sendes til OpenStreetMap for å finne restauranter innenfor 5 km. Bordet lagrer den ikke i profilen eller restaurantlisten din. Stedsdata og bilder avhenger av hva OpenStreetMap-bidragsytere har lagt inn. Restaurantbilder kan lastes fra bildekilden som er oppført for stedet. Kart- og restaurantlenker åpner eksterne tjenester med egne personvernregler.",
+    search: "Søketeksten går gjennom Bordets søkerute og sendes til Photon og OpenStreetMaps Overpass-tjeneste for å finne restauranter og tilgjengelige opplysninger. Hvis du velger søk i nærheten, avrundes posisjonen din til omtrent 100 meter før den går gjennom Bordet til OpenStreetMap for å finne restauranter innenfor 5 km. Oppslag for samme avrundede område kan hurtigbufres i opptil to minutter for å redusere gjentatte tjenestekall. Bordet lagrer ikke posisjonen i profilen eller restaurantlisten din. Stedsdata kommer fra OpenStreetMap-bidragsytere. Bilder vises bare når Wikimedia Commons oppgir gjenbruksbetingelser; kreditering og lisens lenkes ved bildet. Kart- og restaurantlenker åpner eksterne tjenester med egne personvernregler.",
     rightsTitle: "Eksport og sletting",
     rights: "Innloggede brukere kan laste ned en JSON-kopi av profil, lister og grupper fra kontopanelet. Sletting av konto fjerner profilen, personlige lister, vurderinger og gruppemedlemskap. Grupper kontoen eier, og listene deres, blir også slettet. Gjestemodusdata blir i nettleseren til nettstedsdataene slettes.",
-    securityTitle: "Sikkerhet og kontakt",
-    security: "Skytabellene bruker Supabase radbasert tilgangskontroll, slik at kontoer bare får tilgang til egne lister og grupper de er medlem av. Eieren av appen må publisere en privat kontaktmåte for personvernforespørsler før Bordet åpnes for offentligheten. Denne siden beskriver dagens løsning og erstatter ikke en juridisk vurdering for landet appen brukes i.",
+    securityTitle: "Sikkerhet",
+    security: "Skytabellene bruker Supabase radbasert tilgangskontroll, slik at kontoer bare får tilgang til egne lister og grupper de er medlem av. Denne siden beskriver dagens løsning og erstatter ikke en juridisk vurdering for landet appen brukes i.",
+    contactTitle: "Personvernkontakt",
+    contactEmailMissing: "E-post for personvernforespørsler er ikke konfigurert ennå.",
     back: "Tilbake til Bordet",
     change: "Read in English",
   },
 } as const;
 
+const DEFAULT_PRIVACY_CONTACT_EMAIL = "aron_knott@outlook.com";
+
 export default async function PrivacyPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
   const params = await searchParams;
   const language = params.lang === "nb" ? "nb" : "en";
   const t = copy[language];
+  const privacyContactEmail = getPrivacyContactEmail();
 
   return <main className="min-h-screen bg-[#f7f5f2] px-5 py-8 text-[#2d2927] sm:px-8 sm:py-12">
     <article className="mx-auto max-w-3xl rounded-2xl border border-[#e6e0dc] bg-white p-6 shadow-sm sm:p-10">
@@ -65,7 +72,14 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
         <div><h2 className="font-semibold text-[#312a28]">{t.searchTitle}</h2><p className="mt-1">{t.search}</p></div>
         <div><h2 className="font-semibold text-[#312a28]">{t.rightsTitle}</h2><p className="mt-1">{t.rights}</p></div>
         <div><h2 className="font-semibold text-[#312a28]">{t.securityTitle}</h2><p className="mt-1">{t.security}</p></div>
+        <div><h2 className="font-semibold text-[#312a28]">{t.contactTitle}</h2>{privacyContactEmail ? <p className="mt-1"><a href={`mailto:${privacyContactEmail}`} className="text-[#70424a] underline underline-offset-4">{privacyContactEmail}</a></p> : <p className="mt-1">{t.contactEmailMissing}</p>}</div>
       </section>
     </article>
   </main>;
+}
+
+function getPrivacyContactEmail() {
+  const configuredEmail = process.env.NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL?.trim();
+  if (configuredEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(configuredEmail)) return configuredEmail;
+  return DEFAULT_PRIVACY_CONTACT_EMAIL;
 }

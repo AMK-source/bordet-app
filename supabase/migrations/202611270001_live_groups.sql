@@ -73,6 +73,10 @@ create table if not exists public.restaurants (
   note text not null default '',
   status text not null default 'want_to_try' check (status in ('want_to_try', 'visited')),
   image_url text,
+  image_attribution text,
+  image_license text,
+  image_license_url text,
+  image_source_url text,
   website_url text,
   map_url text,
   latitude double precision,
@@ -81,6 +85,10 @@ create table if not exists public.restaurants (
 );
 
 alter table public.restaurants
+  add column if not exists image_attribution text,
+  add column if not exists image_license text,
+  add column if not exists image_license_url text,
+  add column if not exists image_source_url text,
   add column if not exists latitude double precision,
   add column if not exists longitude double precision;
 
