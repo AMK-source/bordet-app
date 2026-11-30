@@ -232,6 +232,7 @@ const messages = {
     navGroups: "Groups",
     navSearch: "Search",
     navProfile: "Profile",
+    navAdd: "Add",
     openGroup: "Open group",
     saveProfile: "Save profile",
     owner: "Owner",
@@ -386,6 +387,7 @@ const messages = {
     navGroups: "Grupper",
     navSearch: "Søk",
     navProfile: "Profil",
+    navAdd: "Legg til",
     openGroup: "Åpne gruppe",
     saveProfile: "Lagre profil",
     owner: "Eier",
@@ -1110,8 +1112,9 @@ export default function Home() {
   };
   const mobileNavigation = [
     { id: "list" as const, label: t.navList, Icon: Utensils },
-    { id: "groups" as const, label: t.navGroups, Icon: UsersRound },
     { id: "search" as const, label: t.navSearch, Icon: Search },
+    { id: "add" as const, label: t.navAdd, Icon: Plus },
+    { id: "groups" as const, label: t.navGroups, Icon: UsersRound },
     { id: "profile" as const, label: t.navProfile, Icon: CircleUserRound },
   ];
 
@@ -1208,8 +1211,8 @@ export default function Home() {
           </div>
         </aside>
 
-        <section id="home" className="app-safe-top app-safe-bottom min-w-0 flex-1 px-5 pb-12 sm:px-8 lg:px-12">
-          <header id="main-content" className="flex items-center justify-between border-b border-[#e6e0dc] py-4 lg:py-5">
+        <section id="home" className="app-safe-top app-safe-bottom min-w-0 flex-1 px-5 sm:px-8 lg:px-12">
+          <header id="main-content" className="sticky top-[env(safe-area-inset-top)] z-30 -mx-5 flex items-center justify-between border-b border-[#e8e2de] bg-[#f7f5f2]/90 px-5 py-3 backdrop-blur-xl sm:-mx-8 sm:px-8 sm:py-4 lg:relative lg:top-auto lg:mx-0 lg:border-[#e6e0dc] lg:bg-transparent lg:px-0 lg:py-5 lg:backdrop-blur-none">
             <a href="#home" className="flex items-center gap-2 text-lg font-semibold tracking-tight lg:hidden"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#7a3c47] text-white"><Utensils size={16} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></a>
             <p className="hidden text-xs text-[#6e655f] lg:block">{t.yourSpace} <span className="px-1.5">/</span> <span className="font-medium text-[#4b3f40]">{activeGroup?.name ?? t.myRestaurants}</span></p>
             <div className="flex items-center gap-3"><LanguagePicker language={language} onChange={changeLanguage} /><button type="button" onClick={() => setShowAccountDialog(true)} className="hidden h-9 max-w-52 items-center gap-2 truncate rounded-lg border border-[#e4dfdb] bg-white px-3 text-xs font-medium text-[#70424a] lg:inline-flex"><CircleUserRound size={15} />{cloudUser?.email || t.account}</button><button type="button" onClick={() => setSelectedProfile({ id: "owner", name: displayName, email: cloudUser?.email ?? "", role: "owner" })} aria-label={t.profile} className="rounded-full ring-2 ring-transparent transition hover:ring-[#f0e4e5]"><Avatar name={displayName} /></button></div>
@@ -1217,31 +1220,31 @@ export default function Home() {
           {cloudError && <p role="alert" className="mx-auto mt-3 max-w-[1120px] rounded-lg bg-[#fcf2f1] p-3 text-xs leading-5 text-[#9a443d]">{cloudError}</p>}
 
           <div className={`mx-auto max-w-[1120px] ${mobileTab === "groups" || mobileTab === "profile" ? "hidden lg:block" : "app-view-enter"}`}>
-            <div className="mt-7 flex flex-wrap items-end justify-between gap-4 border-b border-[#e6e0dc] pb-6 sm:mt-10">
-              <div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{activeGroup ? t.currentGroup : t.myRestaurants}</p><h1 className="mt-2 text-3xl font-semibold tracking-[-.035em] sm:text-[36px]">{activeGroup ? t.groupPageTitle(activeGroup.name) : t.greeting(displayName)}</h1><p className="mt-2 text-sm leading-6 text-[#6e655f]">{activeGroup ? t.groupPageDescription : t.heroSubtitle}</p></div>
-              <div className="flex flex-wrap gap-2">{activeGroup && <button type="button" onClick={() => { setFriendError(""); setShowAddFriend(true); }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#ddd3d1] bg-white px-3.5 text-sm font-medium text-[#75474e] hover:bg-[#fcf9f8]"><Plus size={16} />{t.addFriend}</button>}<button type="button" onClick={() => setShowForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-3.5 text-sm font-semibold text-white transition hover:bg-[#612d36]"><Plus size={16} />{t.addRestaurant}</button></div>
+            <div className="mt-5 flex flex-wrap items-end justify-between gap-3 border-b border-[#e6e0dc] pb-5 sm:mt-10 sm:gap-4 sm:pb-6">
+              <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#92626b] sm:text-xs">{searchMode === "world" ? t.findWorldwide : activeGroup ? t.currentGroup : t.myRestaurants}</p><h1 className="mt-1.5 text-[28px] font-semibold leading-tight tracking-[-.04em] sm:mt-2 sm:text-[36px]">{searchMode === "world" ? t.findWorldwide : activeGroup ? t.groupPageTitle(activeGroup.name) : t.greeting(displayName)}</h1><p className="mt-1.5 max-w-2xl text-[13px] leading-5 text-[#6e655f] sm:mt-2 sm:text-sm sm:leading-6">{searchMode === "world" ? t.worldSearchHint : activeGroup ? t.groupPageDescription : t.heroSubtitle}</p></div>
+              <div className="hidden flex-wrap gap-2 sm:flex">{activeGroup && <button type="button" onClick={() => { setFriendError(""); setShowAddFriend(true); }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#ddd3d1] bg-white px-3.5 text-sm font-medium text-[#75474e] hover:bg-[#fcf9f8]"><Plus size={16} />{t.addFriend}</button>}<button type="button" onClick={() => setShowForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-3.5 text-sm font-semibold text-white transition hover:bg-[#612d36]"><Plus size={16} />{t.addRestaurant}</button></div>
             </div>
 
-            {activeGroup && <>
-              <div className="mt-5 rounded-lg border border-[#e8dddd] bg-[#fcf9f8] p-4 sm:flex sm:items-center sm:justify-between sm:gap-5"><div><p className="text-sm font-medium text-[#46383a]">{t.members} · {activeGroup.members.length}</p><p className="mt-1 text-xs leading-5 text-[#6e655f]">{cloudUser ? t.groupCloudNote : t.groupPreviewNote}</p></div><div className="mt-3 flex items-center gap-2 sm:mt-0">{activeGroup.members.slice(0, 5).map((member) => <button key={member.id} type="button" onClick={() => setSelectedProfile(member)} title={member.name} aria-label={`${t.profile}: ${member.name}`} className="rounded-full ring-2 ring-white"><Avatar name={member.name} small /></button>)}<button type="button" onClick={() => { setFriendError(""); setInviteLink(""); setInviteCopied(false); setShowAddFriend(true); }} className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-[#c3aeb0] bg-white text-[#92626b] hover:bg-[#f3e9e9]" aria-label={t.addFriend}><Plus size={15} /></button></div></div>
+            {activeGroup && searchMode === "list" && <>
+              <div className="mt-4 rounded-2xl border border-[#e8dddd] bg-[#fcf9f8] p-4 shadow-[0_5px_20px_-18px_rgba(43,32,34,.35)] sm:mt-5 sm:rounded-lg sm:shadow-none sm:flex sm:items-center sm:justify-between sm:gap-5"><div><p className="text-sm font-medium text-[#46383a]">{t.members} · {activeGroup.members.length}</p><p className="mt-1 text-xs leading-5 text-[#6e655f]">{cloudUser ? t.groupCloudNote : t.groupPreviewNote}</p></div><div className="mt-3 flex items-center gap-2 sm:mt-0">{activeGroup.members.slice(0, 5).map((member) => <button key={member.id} type="button" onClick={() => setSelectedProfile(member)} title={member.name} aria-label={`${t.profile}: ${member.name}`} className="rounded-full ring-2 ring-white"><Avatar name={member.name} small /></button>)}<button type="button" onClick={() => { setFriendError(""); setInviteLink(""); setInviteCopied(false); setShowAddFriend(true); }} className="flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-[#c3aeb0] bg-white text-[#92626b] hover:bg-[#f3e9e9]" aria-label={t.addFriend}><Plus size={15} /></button></div></div>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-[#e6e0dc] bg-white p-4"><p className="text-[11px] font-semibold uppercase tracking-[.1em] text-[#6e655f]">{t.members}</p><div className="mt-3 flex flex-wrap gap-2">{activeGroup.members.map((member) => <button key={member.id} type="button" onClick={() => setSelectedProfile(member)} className="flex items-center gap-2 rounded-full border border-[#ebe5e2] bg-[#fbf8f6] py-1 pl-1 pr-3 text-xs font-medium text-[#554943] hover:bg-[#f6eeed]"><Avatar name={member.name} small />{member.name}{member.role === "owner" && <Crown size={12} aria-hidden="true" className="text-[#a0803a]" />}</button>)}</div></div>
                 <div className="rounded-lg border border-[#e6e0dc] bg-white p-4"><p className="text-[11px] font-semibold uppercase tracking-[.1em] text-[#6e655f]">{t.sharedList}</p><p className="mt-2 text-2xl font-semibold tracking-tight">{activeGroup.restaurants.length}<span className="ml-2 text-sm font-normal text-[#6e655f]">{t.places}</span></p></div>
               </div>
             </>}
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            {searchMode === "list" && <div className="mt-4 grid grid-cols-3 gap-2 sm:mt-5 sm:gap-3">
               <StatCard label={t.onList} value={activeRestaurants.length} suffix={t.places} />
               <StatCard label={activeGroup ? t.members : t.stillToExplore} value={activeGroup ? activeGroup.members.length : activeRestaurants.filter((item) => item.status === "Want to try").length} suffix={activeGroup ? t.members.toLowerCase() : t.savedForLater} />
-              <div id="up-next" className="rounded-lg border border-[#e6e0dc] bg-white p-4"><p className="text-xs font-medium text-[#6e655f]">{activeGroup ? t.groupAverage : t.yourAverage}</p><p className="mt-2 flex items-center gap-1.5 text-2xl font-semibold tracking-tight"><Star className="fill-[#bf9850] text-[#bf9850]" size={18} />{averageRating}<span className="ml-1 text-xs font-normal text-[#6e655f]">{t.fromRatings.replace("{count}", String(ratedCount))}</span></p></div>
-            </div>
+              <div id="up-next" className="rounded-2xl border border-[#e6e0dc] bg-white p-3 shadow-[0_5px_20px_-18px_rgba(43,32,34,.35)] sm:rounded-lg sm:p-4 sm:shadow-none"><p className="truncate text-[10px] font-medium text-[#6e655f] sm:text-xs">{activeGroup ? t.groupAverage : t.yourAverage}</p><p className="mt-1 flex items-center gap-1 text-lg font-semibold tracking-tight sm:mt-2 sm:gap-1.5 sm:text-2xl"><Star className="h-3.5 w-3.5 shrink-0 fill-[#bf9850] text-[#bf9850] sm:h-[18px] sm:w-[18px]" />{averageRating}<span className="ml-0.5 hidden text-xs font-normal text-[#6e655f] sm:inline">{t.fromRatings.replace("{count}", String(ratedCount))}</span></p></div>
+            </div>}
 
-            <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e0dc] pb-4">
-              <div className="flex items-center gap-1 rounded-lg bg-[#efebe8] p-1" role="group" aria-label={t.searchScope}>
-                <button type="button" aria-pressed={searchMode === "list"} onClick={() => { setSearchMode("list"); setMobileTab("list"); setQuery(""); }} className={`rounded-md px-3 py-2 text-xs font-medium transition ${searchMode === "list" ? "bg-white text-[#312a28] shadow-sm" : "text-[#6e655f] hover:text-[#312a28]"}`}>{activeGroup ? t.sharedList : t.myList}</button>
-                <button type="button" aria-pressed={searchMode === "world"} onClick={() => { setSearchMode("world"); setMobileTab("search"); setQuery(""); }} className={`rounded-md px-3 py-2 text-xs font-medium transition ${searchMode === "world" ? "bg-white text-[#312a28] shadow-sm" : "text-[#6e655f] hover:text-[#312a28]"}`}>{t.findWorldwide}</button>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#e6e0dc] pb-4 sm:mt-8">
+              <div className="flex w-full items-center gap-1 rounded-xl bg-[#ece7e4] p-1 sm:w-auto sm:rounded-lg" role="group" aria-label={t.searchScope}>
+                <button type="button" aria-pressed={searchMode === "list"} onClick={() => { setSearchMode("list"); setMobileTab("list"); setQuery(""); }} className={`min-h-10 flex-1 rounded-lg px-3 py-2 text-xs font-semibold transition sm:flex-none ${searchMode === "list" ? "bg-white text-[#312a28] shadow-sm" : "text-[#6e655f] hover:text-[#312a28]"}`}>{activeGroup ? t.sharedList : t.myList}</button>
+                <button type="button" aria-pressed={searchMode === "world"} onClick={() => { setSearchMode("world"); setMobileTab("search"); setQuery(""); }} className={`min-h-10 flex-1 rounded-lg px-3 py-2 text-xs font-semibold transition sm:flex-none ${searchMode === "world" ? "bg-white text-[#312a28] shadow-sm" : "text-[#6e655f] hover:text-[#312a28]"}`}>{t.findWorldwide}</button>
               </div>
-              <label className="flex h-10 w-full items-center gap-2 rounded-lg border border-[#e4dfdb] bg-white px-3 sm:w-72"><Search size={16} className="shrink-0 text-[#6e655f]" /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={searchMode === "world" ? t.searchWorldLabel : t.searchListLabel} placeholder={searchMode === "world" ? t.worldPlaceholder : t.listPlaceholder} className="w-full bg-transparent text-sm outline-none placeholder:text-[#706763]" /></label>
+              <label className="flex h-12 w-full items-center gap-2 rounded-xl border border-[#e4dfdb] bg-white px-3 shadow-[0_5px_20px_-18px_rgba(43,32,34,.35)] sm:h-10 sm:w-72 sm:rounded-lg sm:shadow-none"><Search size={17} className="shrink-0 text-[#92626b]" /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={searchMode === "world" ? t.searchWorldLabel : t.searchListLabel} placeholder={searchMode === "world" ? t.worldPlaceholder : t.listPlaceholder} className="w-full bg-transparent text-sm outline-none placeholder:text-[#706763]" /></label>
             </div>
 
             <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -1254,8 +1257,8 @@ export default function Home() {
               <div className="grid gap-3 sm:grid-cols-2"><input autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.whyGo} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white hover:bg-[#612d36] sm:col-span-2"><Check size={16} />{t.savePlace}</button></div>
             </form>}
 
-            <div id="restaurants" className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {searchMode === "list" && visibleRestaurants.map((restaurant) => <article key={restaurant.id} className="rounded-lg border border-[#e6e0dc] bg-white p-4 transition hover:border-[#ded2d1] hover:shadow-[0_8px_24px_-20px_rgba(43,32,34,.35)]">
+            <div id="restaurants" className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+              {searchMode === "list" && visibleRestaurants.map((restaurant) => <article key={restaurant.id} className="rounded-2xl border border-[#e8e2de] bg-white p-4 shadow-[0_8px_28px_-24px_rgba(43,32,34,.3)] transition hover:border-[#ded2d1] hover:shadow-[0_12px_32px_-22px_rgba(43,32,34,.4)] sm:rounded-xl sm:shadow-none sm:hover:shadow-[0_8px_24px_-20px_rgba(43,32,34,.35)]">
                 {restaurant.imageUrl && <div className="-mx-4 -mt-4 mb-4 overflow-hidden rounded-t-lg"><RestaurantPhoto imageUrl={restaurant.imageUrl} name={restaurant.name} missingLabel={t.photoUnavailable} /></div>}
                 <div className="flex items-center justify-between gap-3"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-[#edf0f3] text-[#5b6577]" : "bg-[#f4eee5] text-[#725827]"}`}>{restaurant.status === "Been there" ? t.beenThere : t.wantToTry}</span>{restaurant.rating && <span className="flex items-center gap-1 text-xs font-semibold text-[#4c4440]"><Star size={13} className="fill-[#bf9850] text-[#bf9850]" />{restaurant.rating}/6</span>}</div>
                 <h2 className="mt-4 truncate text-[17px] font-semibold tracking-[-.02em]">{restaurant.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{restaurant.cuisine}</p>
@@ -1311,8 +1314,8 @@ export default function Home() {
         </section>
       </div>
 
-      <nav aria-label={t.menu} className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e6e0dc] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_28px_-24px_rgba(43,32,34,.3)] backdrop-blur-xl lg:hidden">
-        <div className="mx-auto grid min-h-14 max-w-[640px] grid-cols-4 px-2 pt-1.5">{mobileNavigation.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={mobileTab === id ? "page" : undefined} onClick={() => navigateMobile(id)} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium transition-transform duration-150 active:scale-95 ${mobileTab === id ? "text-[#7a3c47]" : "text-[#706763] hover:text-[#43383a]"}`}><Icon size={19} strokeWidth={mobileTab === id ? 2.2 : 1.8} /><span>{label}</span></button>)}</div>
+      <nav aria-label={t.menu} className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e8e2de] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_28px_-24px_rgba(43,32,34,.3)] backdrop-blur-xl lg:hidden">
+        <div className="mx-auto grid min-h-[68px] max-w-[520px] grid-cols-5 items-center px-1 pt-1.5">{mobileNavigation.map(({ id, label, Icon }) => id === "add" ? <button key={id} type="button" aria-label={t.addRestaurant} onClick={() => { setSearchMode("list"); setQuery(""); setMobileTab("list"); setShowForm(true); }} className="flex min-h-14 flex-col items-center justify-center gap-1 text-[9px] font-semibold text-[#6f4148] active:scale-95"><span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#7a3c47] text-white shadow-[0_6px_14px_-6px_rgba(73,34,42,.65)]"><Icon size={19} strokeWidth={2.3} /></span><span>{label}</span></button> : <button key={id} type="button" aria-current={mobileTab === id ? "page" : undefined} onClick={() => navigateMobile(id)} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[9px] font-medium transition-transform duration-150 active:scale-95 ${mobileTab === id ? "bg-[#f5eeee] text-[#7a3c47]" : "text-[#706763] hover:text-[#43383a]"}`}><Icon size={19} strokeWidth={mobileTab === id ? 2.2 : 1.8} /><span>{label}</span></button>)}</div>
       </nav>
 
       {showAccountDialog && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4">
@@ -1378,7 +1381,7 @@ function Avatar({ name, small = false }: { name: string; small?: boolean }) {
 }
 
 function StatCard({ label, value, suffix }: { label: string; value: number; suffix: string }) {
-  return <div className="rounded-lg border border-[#e6e0dc] bg-white p-4"><p className="text-xs font-medium text-[#6e655f]">{label}</p><p className="mt-2 text-2xl font-semibold tracking-tight">{value}<span className="ml-2 text-xs font-normal text-[#6e655f]">{suffix}</span></p></div>;
+  return <div className="min-w-0 rounded-2xl border border-[#e6e0dc] bg-white p-3 shadow-[0_5px_20px_-18px_rgba(43,32,34,.35)] sm:rounded-lg sm:p-4 sm:shadow-none"><p className="truncate text-[10px] font-medium text-[#6e655f] sm:text-xs">{label}</p><p className="mt-1 text-lg font-semibold tracking-tight sm:mt-2 sm:text-2xl">{value}<span className="ml-2 hidden text-xs font-normal text-[#6e655f] sm:inline">{suffix}</span></p></div>;
 }
 
 function safeExternalHref(value: string | undefined, allowHttp = true) {
