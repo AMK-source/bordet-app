@@ -203,6 +203,8 @@ const messages = {
     addedToList: "Added to your list",
     markVisited: "Mark visited",
     yourRating: "Your rating",
+    groupRating: "Group rating",
+    ratingsCount: (count: number) => count === 1 ? "1 rating" : `${count} ratings`,
     rate: "Rate",
     notRated: "Not rated yet",
     undo: "Undo",
@@ -370,6 +372,8 @@ const messages = {
     addedToList: "Lagt til på listen din",
     markVisited: "Marker som besøkt",
     yourRating: "Din vurdering",
+    groupRating: "Gruppens vurdering",
+    ratingsCount: (count: number) => `${count} ${count === 1 ? "vurdering" : "vurderinger"}`,
     rate: "Vurder",
     notRated: "Ikke vurdert ennå",
     undo: "Angre",
@@ -1338,6 +1342,7 @@ export default function Home() {
                 {restaurant.imageUrl && <div className="-mx-4 -mt-4 mb-4 overflow-hidden rounded-t-lg"><RestaurantPhoto imageUrl={restaurant.imageUrl} name={restaurant.name} missingLabel={t.photoUnavailable} /></div>}
                 <div className="flex items-center justify-between gap-3"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-[#edf0f3] text-[#5b6577]" : "bg-[#f4eee5] text-[#725827]"}`}>{restaurant.status === "Been there" ? t.beenThere : t.wantToTry}</span>{restaurant.rating && <span className="flex items-center gap-1 text-xs font-semibold text-[#4c4440]"><Star size={13} className="fill-[#bf9850] text-[#bf9850]" />{restaurant.rating}/6</span>}</div>
                 <h2 className="mt-4 truncate text-[17px] font-semibold tracking-[-.02em]">{restaurant.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{restaurant.cuisine}</p>
+                {activeGroup && restaurant.ratingAverage !== undefined && (restaurant.ratingCount ?? 0) > 0 && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#faf6ed] px-2.5 py-1 text-[11px] text-[#645437]"><Star size={12} className="fill-[#bf9850] text-[#bf9850]" /><span>{t.groupRating}</span><strong className="font-semibold">{restaurant.ratingAverage.toFixed(1)}/6</strong><span className="text-[#847758]">· {t.ratingsCount(restaurant.ratingCount ?? 0)}</span></p>}
                 <p className="mt-4 flex items-start gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#92626b]" />{restaurant.address && safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl) ? <a href={safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="underline decoration-[#d1c8c4] underline-offset-4">{restaurant.address}</a> : restaurant.address || restaurant.neighborhood}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-3">{getDirectionsUrl(restaurant.latitude, restaurant.longitude) && <a href={getDirectionsUrl(restaurant.latitude, restaurant.longitude)} target="_blank" rel="noreferrer noopener" className="text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4">{t.directions}</a>}{safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl) && <a href={safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}{safeExternalHref(restaurant.websiteUrl) && <a href={safeExternalHref(restaurant.websiteUrl)} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c1] underline-offset-4"><ExternalLink size={13} />{t.website}</a>}</div>
                 <p className="mt-3 min-h-8 border-t border-[#f1ece9] pt-3 text-xs leading-5 text-[#6e655f]">{restaurant.note}</p>
