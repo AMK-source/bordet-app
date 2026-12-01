@@ -11,6 +11,7 @@ export type RestaurantRecord = {
   rating?: number;
   ratingAverage?: number;
   ratingCount?: number;
+  ratingDetails?: Array<{ name: string; score: number }>;
   color: string;
   symbol: string;
   address?: string;
@@ -74,8 +75,12 @@ export async function loadCloudSpace(client: SupabaseClient, userId: string) {
   if (ratingResult.error) throw ratingResult.error;
 
   const profileById = new Map((profileResult.data ?? []).map((profile) => [profile.id as string, profile]));
+  const profileNameById = new Map<string, string>((profileResult.data ?? []).map((profile) => [
+    String(profile.id),
+    typeof profile.full_name === "string" ? profile.full_name : "",
+  ]));
   const ratingRows = ratingResult.data ?? [];
-  const restaurantById = new Map(restaurantRows.map((row) => [row.id as string, mapRestaurant(row, ratingRows, userId)]));
+  const restaurantById = new Map(restaurantRows.map((row) => [row.id as string, mapRestaurant(row, ratingRows, userId, profileNameById)]));
   const groupById = new Map((groupResult.data ?? []).map((group) => [group.id as string, {
     id: group.id as string,
     name: group.name as string,
@@ -152,7 +157,7 @@ export async function persistRestaurantChanges(
   await persistRatings(client, userId, [...added, ...changedRatings]);
 }
 
-function mapRestaurant(row: Record<string, unknown>, ratings: Array<Record<string, unknown>>, userId: string): RestaurantRecord {
+function mapRestaurant(row: Record<string, unknown>, ratings: Array<Record<string, unknown>>, userId: string, profileNames: Map<string, string>): RestaurantRecord {
   const restaurantRatings = ratings.filter((rating) => rating.restaurant_id === row.id);
   const ownRating = restaurantRatings.find((rating) => rating.user_id === userId)?.score;
   const scoreTotal = restaurantRatings.reduce((sum, rating) => sum + Number(rating.score || 0), 0);
@@ -167,6 +172,10 @@ function mapRestaurant(row: Record<string, unknown>, ratings: Array<Record<strin
     rating: typeof ownRating === "number" ? ownRating : undefined,
     ratingAverage: restaurantRatings.length ? scoreTotal / restaurantRatings.length : undefined,
     ratingCount: restaurantRatings.length,
+    ratingDetails: restaurantRatings.map((rating) => ({
+      name: profileNames.get(String(rating.user_id)) ?? "",
+      score: Number(rating.score),
+    })).filter((rating) => Number.isFinite(rating.score) && rating.score >= 1 && rating.score <= 6),
     color: "from-amber-100 via-orange-50 to-stone-50",
     symbol: "🍽️",
     address: typeof row.address === "string" ? row.address : undefined,

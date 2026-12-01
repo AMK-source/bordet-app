@@ -34,6 +34,7 @@ type Restaurant = {
   rating?: number;
   ratingAverage?: number;
   ratingCount?: number;
+  ratingDetails?: Array<{ name: string; score: number }>;
   color: string;
   symbol: string;
   externalPlaceId?: string;
@@ -92,15 +93,6 @@ type LegacyRestaurant = Omit<Restaurant, "id"> & { id: number | string };
 
 const STORAGE_KEY = "bordet:preview-restaurants:v2";
 const LEGACY_STORAGE_KEY = "bordet:preview-restaurants:v1";
-
-const starterRestaurants: Restaurant[] = [
-  { id: "1", name: "Bar Amour", cuisine: "French · Wine bar", neighborhood: "Grünerløkka", note: "The tiny place Maya keeps talking about", status: "Want to try", color: "from-rose-200 via-orange-100 to-amber-50", symbol: "🍷" },
-  { id: "2", name: "Hrimnir Ramen", cuisine: "Japanese · Ramen", neighborhood: "Vulkan", note: "Go on a cold evening", status: "Been there", rating: 5, color: "from-amber-200 via-orange-100 to-yellow-50", symbol: "🍜" },
-  { id: "3", name: "Smalhans", cuisine: "Nordic · Seasonal", neighborhood: "St. Hanshaugen", note: "Book the sharing menu", status: "Want to try", color: "from-lime-200 via-emerald-100 to-stone-50", symbol: "🥬" },
-  { id: "4", name: "Little Saigon", cuisine: "Vietnamese · Casual", neighborhood: "Tøyen", note: "Our favorite after-work pho", status: "Been there", rating: 5, color: "from-sky-200 via-cyan-100 to-stone-50", symbol: "🍲" },
-  { id: "5", name: "Betong", cuisine: "Pizza · Natural wine", neighborhood: "Tøyen", note: "Try the seasonal special", status: "Want to try", color: "from-orange-200 via-red-100 to-stone-50", symbol: "🍕" },
-  { id: "6", name: "Kolonialen", cuisine: "European · Bistro", neighborhood: "Bislett", note: "A lovely long-lunch spot", status: "Been there", rating: 4, color: "from-violet-200 via-rose-100 to-stone-50", symbol: "🍽️" },
-];
 
 const filters = ["Everything", "Want to try", "Been there"] as const;
 type Filter = (typeof filters)[number];
@@ -218,6 +210,7 @@ const messages = {
     websiteLookupHint: "Leave this blank and Bordet will try to find the website from the restaurant name and area.",
     findingWebsite: "Looking for the website…",
     websiteLookupNotFound: "Restaurant added. No website was found; you can edit the restaurant to add one later.",
+    restaurantAlreadySaved: (name: string) => `${name} is already in this list. Open the existing entry to edit it.`,
     editRestaurant: "Edit restaurant",
     saveChanges: "Save changes",
     savePlace: "Save place",
@@ -226,6 +219,9 @@ const messages = {
     addedToList: "Added to your list",
     markVisited: "Mark visited",
     yourRating: "Your rating",
+    ratingScale: ["Very poor", "Poor", "Fair", "Good", "Very good", "Excellent"],
+    rateScore: (name: string, score: number, label: string) => `Rate ${name}: ${score} of 6, ${label}`,
+    memberRatings: (count: number) => `${count} ${count === 1 ? "member rating" : "member ratings"}`,
     groupRating: "Group rating",
     ratingsCount: (count: number) => count === 1 ? "1 rating" : `${count} ratings`,
     rate: "Rate",
@@ -399,6 +395,7 @@ const messages = {
     websiteLookupHint: "La feltet stå tomt, så prøver Bordet å finne nettsiden fra navn og område.",
     findingWebsite: "Leter etter nettsiden…",
     websiteLookupNotFound: "Restauranten er lagt til. Fant ingen nettside; du kan redigere stedet og legge den til senere.",
+    restaurantAlreadySaved: (name: string) => `${name} finnes allerede på denne listen. Åpne oppføringen som ligger der for å redigere den.`,
     editRestaurant: "Rediger restaurant",
     saveChanges: "Lagre endringer",
     savePlace: "Lagre sted",
@@ -407,6 +404,9 @@ const messages = {
     addedToList: "Lagt til på listen din",
     markVisited: "Marker som besøkt",
     yourRating: "Din vurdering",
+    ratingScale: ["Svært dårlig", "Dårlig", "Middels", "Bra", "Veldig bra", "Utmerket"],
+    rateScore: (name: string, score: number, label: string) => `Vurder ${name}: ${score} av 6, ${label}`,
+    memberRatings: (count: number) => `${count} ${count === 1 ? "medlemsvurdering" : "medlemsvurderinger"}`,
     groupRating: "Gruppens vurdering",
     ratingsCount: (count: number) => `${count} ${count === 1 ? "vurdering" : "vurderinger"}`,
     rate: "Vurder",
@@ -484,7 +484,7 @@ export default function Home() {
   const [profileReady, setProfileReady] = useState(false);
   const [hasEntered, setHasEntered] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>("list");
-  const [restaurants, setRestaurants] = useState(starterRestaurants);
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [storageReady, setStorageReady] = useState(false);
   const [groups, setGroups] = useState<DiningGroup[]>([]);
   const [groupsReady, setGroupsReady] = useState(false);
@@ -529,6 +529,7 @@ export default function Home() {
   const [worldEntryDrafts, setWorldEntryDrafts] = useState<Record<string, WorldEntryDraft>>({});
   const [lookingUpWebsite, setLookingUpWebsite] = useState(false);
   const [websiteLookupMessage, setWebsiteLookupMessage] = useState("");
+  const [restaurantFormError, setRestaurantFormError] = useState("");
   const [editingRestaurantId, setEditingRestaurantId] = useState<string | null>(null);
   const websiteLookupController = useRef<AbortController | null>(null);
   const t = messages[language];
@@ -882,7 +883,7 @@ export default function Home() {
         if (Array.isArray(parsed) && parsed.every(isRestaurant)) setRestaurants(parsed);
         else if (Array.isArray(parsed) && parsed.every(isLegacyRestaurant)) setRestaurants(parsed.map(normalizeLegacyRestaurant));
       } else {
-        setRestaurants(starterRestaurants);
+        setRestaurants([]);
       }
       if (savedGroups) {
         const parsed: unknown = JSON.parse(savedGroups);
@@ -892,7 +893,7 @@ export default function Home() {
         setGroups([]);
       }
     } catch {
-      setRestaurants(starterRestaurants);
+      setRestaurants([]);
       setGroups([]);
     }
     setActiveGroupId(null);
@@ -1043,6 +1044,7 @@ export default function Home() {
     setEditingRestaurantId(null);
     setLookingUpWebsite(false);
     setWebsiteLookupMessage("");
+    setRestaurantFormError("");
     setMobileTab("list");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -1062,6 +1064,7 @@ export default function Home() {
     setLookingUpWebsite(false);
     resetRestaurantForm();
     setWebsiteLookupMessage("");
+    setRestaurantFormError("");
     setShowForm(true);
   }
 
@@ -1070,6 +1073,7 @@ export default function Home() {
     websiteLookupController.current = null;
     resetRestaurantForm();
     setLookingUpWebsite(false);
+    setRestaurantFormError("");
     setShowForm(false);
   }
 
@@ -1084,6 +1088,7 @@ export default function Home() {
     setNote(restaurant.note);
     setWebsiteUrl(restaurant.websiteUrl ?? "");
     setWebsiteLookupMessage("");
+    setRestaurantFormError("");
     setShowForm(true);
     window.setTimeout(() => document.getElementById("restaurant-entry-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   }
@@ -1092,6 +1097,15 @@ export default function Home() {
     event.preventDefault();
     if (!editingRestaurantId || !name.trim()) return;
     const id = editingRestaurantId;
+    const duplicate = activeRestaurants.find((restaurant) => restaurant.id !== id && isSameRestaurant(restaurant, {
+      name: name.trim(),
+      neighborhood: neighborhood.trim(),
+    }));
+    if (duplicate) {
+      setRestaurantFormError(t.restaurantAlreadySaved(duplicate.name));
+      return;
+    }
+    setRestaurantFormError("");
     updateRestaurant(id, (current) => ({
       ...current,
       name: name.trim(),
@@ -1129,6 +1143,16 @@ export default function Home() {
       saveRestaurantEdit(event);
       return;
     }
+
+    const duplicate = activeRestaurants.find((restaurant) => isSameRestaurant(restaurant, {
+      name: trimmedName,
+      neighborhood: neighborhood.trim(),
+    }));
+    if (duplicate) {
+      setRestaurantFormError(t.restaurantAlreadySaved(duplicate.name));
+      return;
+    }
+    setRestaurantFormError("");
 
     let resolvedWebsiteUrl = normalizeWebsiteInput(websiteUrl);
     const attemptedWebsiteLookup = !resolvedWebsiteUrl;
@@ -1203,7 +1227,13 @@ export default function Home() {
 
   function saveWorldRestaurant(result: WorldwideRestaurant, draft: WorldEntryDraft) {
     updateActiveRestaurants((current) => {
-      if (current.some((restaurant) => restaurant.id === result.id || restaurant.externalPlaceId === result.id)) return current;
+      const identity = {
+        name: result.name,
+        address: result.address,
+        neighborhood: [result.neighborhood, result.country].filter(Boolean).join(", "),
+        externalPlaceId: result.id,
+      };
+      if (current.some((restaurant) => isSameRestaurant(restaurant, identity))) return current;
       return [{
         id: createLocalId(),
         name: result.name,
@@ -1557,10 +1587,11 @@ export default function Home() {
 
             {showForm && <form id="restaurant-entry-form" onSubmit={addRestaurant} className="mt-4 scroll-mt-24 rounded-lg border border-[#e4dfdb] bg-white p-4 sm:p-5">
               <div className="mb-4 flex items-center justify-between"><div><p className="text-sm font-semibold">{editingRestaurantId ? t.editRestaurant : activeGroup ? t.saveToGroup : t.addToYourList}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup && cloudUser ? t.groupCloudNote : activeGroup ? t.groupPreviewNote : t.savedBrowserNotShared}</p></div><button type="button" disabled={lookingUpWebsite} onClick={closeRestaurantForm} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed] disabled:opacity-50"><X size={17} /></button></div>
+              {restaurantFormError && <p role="alert" className="mb-3 rounded-lg bg-[#fcf2f1] px-3 py-2.5 text-xs leading-5 text-[#9a443d]">{restaurantFormError}</p>}
               <div className="grid gap-3 sm:grid-cols-2">
-                <input autoFocus required disabled={lookingUpWebsite} aria-label={t.restaurantName} value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b] disabled:opacity-60" />
+                <input autoFocus required disabled={lookingUpWebsite} aria-label={t.restaurantName} value={name} onChange={(event) => { setName(event.target.value); setRestaurantFormError(""); }} placeholder={t.restaurantName} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b] disabled:opacity-60" />
                 <input disabled={lookingUpWebsite} aria-label={t.cuisineStyle} value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b] disabled:opacity-60" />
-                <input disabled={lookingUpWebsite} aria-label={t.neighborhood} value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b] disabled:opacity-60" />
+                <input disabled={lookingUpWebsite} aria-label={t.neighborhood} value={neighborhood} onChange={(event) => { setNeighborhood(event.target.value); setRestaurantFormError(""); }} placeholder={t.neighborhood} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b] disabled:opacity-60" />
                 <input type="url" inputMode="url" autoComplete="url" disabled={lookingUpWebsite} aria-label={t.website} value={websiteUrl} onBlur={() => setWebsiteUrl(normalizeWebsiteInput(websiteUrl) ?? websiteUrl)} onChange={(event) => setWebsiteUrl(event.target.value)} placeholder={t.websitePlaceholder} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b] disabled:opacity-60" />
                 {!editingRestaurantId && <p role={lookingUpWebsite ? "status" : undefined} className="text-xs leading-5 text-[#6e655f] sm:col-span-2">{lookingUpWebsite ? t.findingWebsite : t.websiteLookupHint}</p>}
                 <textarea disabled={lookingUpWebsite} aria-label={t.whyGo} rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.commentPlaceholder} className="min-h-11 resize-y rounded-lg border border-[#e4dfdb] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#92626b] disabled:opacity-60 sm:col-span-2" />
@@ -1571,15 +1602,16 @@ export default function Home() {
             <div id="restaurants" className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
               {searchMode === "list" && visibleRestaurants.map((restaurant) => <article key={restaurant.id} className="rounded-2xl border border-[#e8e2de] bg-white p-4 shadow-[0_8px_28px_-24px_rgba(43,32,34,.3)] transition hover:border-[#ded2d1] hover:shadow-[0_12px_32px_-22px_rgba(43,32,34,.4)] sm:rounded-xl sm:shadow-none sm:hover:shadow-[0_8px_24px_-20px_rgba(43,32,34,.35)]">
                 {(restaurant.imageUrl || restaurant.imageLicense) && <div className="-mx-4 -mt-4 mb-4 overflow-hidden rounded-t-lg"><RestaurantPhoto imageUrl={restaurant.imageUrl} name={restaurant.name} missingLabel={t.photoUnavailable} creditLabel={t.photoBy} sourceLabel={t.photoSource} imageAttribution={restaurant.imageAttribution} imageLicense={restaurant.imageLicense} imageLicenseUrl={restaurant.imageLicenseUrl} imageSourceUrl={restaurant.imageSourceUrl} /></div>}
-                <div className="flex items-center justify-between gap-3"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-[#edf0f3] text-[#5b6577]" : "bg-[#f4eee5] text-[#725827]"}`}>{restaurant.status === "Been there" ? t.beenThere : t.wantToTry}</span>{restaurant.rating && <span className="flex items-center gap-1 text-xs font-semibold text-[#4c4440]"><Star size={13} className="fill-[#bf9850] text-[#bf9850]" />{restaurant.rating}/6</span>}</div>
+                <div className="flex items-center justify-between gap-3"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-[#edf0f3] text-[#5b6577]" : "bg-[#f4eee5] text-[#725827]"}`}>{restaurant.status === "Been there" ? t.beenThere : t.wantToTry}</span>{restaurant.rating && <span className="flex items-center gap-1 text-xs font-semibold text-[#4c4440]"><Star size={13} className="fill-[#bf9850] text-[#bf9850]" />{restaurant.rating}/6 · {t.ratingScale[restaurant.rating - 1]}</span>}</div>
                 <h2 className="mt-4 truncate text-[17px] font-semibold tracking-[-.02em]">{restaurant.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{restaurant.cuisine}</p>
                 {activeGroup && restaurant.ratingAverage !== undefined && (restaurant.ratingCount ?? 0) > 0 && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#faf6ed] px-2.5 py-1 text-[11px] text-[#645437]"><Star size={12} className="fill-[#bf9850] text-[#bf9850]" /><span>{t.groupRating}</span><strong className="font-semibold">{restaurant.ratingAverage.toFixed(1)}/6</strong><span className="text-[#847758]">· {t.ratingsCount(restaurant.ratingCount ?? 0)}</span></p>}
+                {activeGroup && restaurant.ratingDetails && restaurant.ratingDetails.length > 0 && <details className="mt-2 rounded-lg border border-[#eee6df] bg-[#fdfbf9] px-3 py-2 text-xs"><summary className="cursor-pointer font-medium text-[#70424a]">{t.memberRatings(restaurant.ratingDetails.length)}</summary><ul className="mt-2 space-y-1.5 border-t border-[#eee6df] pt-2">{restaurant.ratingDetails.map((detail, index) => <li key={`${detail.name}-${detail.score}-${index}`} className="flex items-center justify-between gap-3 text-[#5c514c]"><span className="truncate">{detail.name || t.member}</span><span className="shrink-0 font-medium">{detail.score}/6 · {t.ratingScale[detail.score - 1]}</span></li>)}</ul></details>}
                 <p className="mt-4 flex items-start gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#92626b]" />{restaurant.address && safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl) ? <a href={safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="underline decoration-[#d1c8c4] underline-offset-4">{restaurant.address}</a> : restaurant.address || restaurant.neighborhood}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-3">{getDirectionsUrl(restaurant) && <a href={getDirectionsUrl(restaurant)} target="_blank" rel="noreferrer noopener" className="text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4">{t.directions}</a>}{safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl) && <a href={safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}{safeExternalHref(restaurant.websiteUrl) && <a href={safeExternalHref(restaurant.websiteUrl)} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c1] underline-offset-4"><ExternalLink size={13} />{t.website}</a>}</div>
                 <p className="mt-3 min-h-8 border-t border-[#f1ece9] pt-3 text-xs leading-5 text-[#6e655f]">{restaurant.note}</p>
                 <div className="mt-3 border-t border-[#f1ece9] pt-3">
-                  {restaurant.status === "Been there" ? <div><div className="flex items-center justify-between gap-2"><p className="text-xs font-medium text-[#554943]">{t.yourRating}</p><span className="text-[11px] text-[#6e655f]">{restaurant.rating ? `${restaurant.rating}/6` : t.notRated}</span></div><div className="mt-2 grid grid-cols-6 gap-1.5" role="group" aria-label={`${t.rate} ${restaurant.name}`}>
-                    {[1, 2, 3, 4, 5, 6].map((score) => <button key={score} type="button" aria-label={`${t.rate} ${restaurant.name} ${score} of 6`} aria-pressed={restaurant.rating === score} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: score }))} className={`min-h-10 rounded-lg border text-sm font-semibold transition active:scale-95 ${restaurant.rating === score ? "border-[#7a3c47] bg-[#7a3c47] text-white shadow-sm" : "border-[#e8e2de] bg-[#fbf9f7] text-[#554943] hover:border-[#c8aeb1] hover:bg-[#f6efee]"}`}>{score}</button>)}
+                  {restaurant.status === "Been there" ? <div><div className="flex items-center justify-between gap-2"><p className="text-xs font-medium text-[#554943]">{t.yourRating}</p><span className="text-right text-[11px] text-[#6e655f]">{restaurant.rating ? `${restaurant.rating}/6 · ${t.ratingScale[restaurant.rating - 1]}` : t.notRated}</span></div><div className="mt-2 grid grid-cols-6 gap-1.5" role="group" aria-label={`${t.rate} ${restaurant.name}`}>
+                    {[1, 2, 3, 4, 5, 6].map((score) => <button key={score} type="button" title={t.ratingScale[score - 1]} aria-label={t.rateScore(restaurant.name, score, t.ratingScale[score - 1])} aria-pressed={restaurant.rating === score} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: score }))} className={`min-h-10 rounded-lg border text-sm font-semibold transition active:scale-95 ${restaurant.rating === score ? "border-[#7a3c47] bg-[#7a3c47] text-white shadow-sm" : "border-[#e8e2de] bg-[#fbf9f7] text-[#554943] hover:border-[#c8aeb1] hover:bg-[#f6efee]"}`}>{score}</button>)}
                   </div></div> : <button type="button" onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Been there" }))} className="min-h-10 rounded-lg bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] hover:bg-[#ede1e2]">{t.markVisited}</button>}
                   <div className="mt-2 flex items-center justify-end gap-1">
                     {restaurant.status === "Been there" && <button type="button" aria-label={`${t.moveBack}: ${restaurant.name}`} title={t.moveBack} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Want to try", rating: undefined }))} className="min-h-9 rounded-md px-2 py-2 text-[11px] text-[#6e655f] hover:bg-[#f5f0ed]">{t.undo}</button>}
@@ -1589,13 +1621,18 @@ export default function Home() {
                 </div>
               </article>)}
             </div>
-            {searchMode === "list" && visibleRestaurants.length === 0 && <div className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white px-5 py-14 text-center"><Search className="mx-auto text-[#6e655f]" size={22} /><p className="mt-3 text-sm font-semibold">{activeGroup ? t.groupEmptyTitle : t.noPlaces}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup ? t.groupEmptyDescription : t.tryAnotherSearch}</p><button type="button" onClick={openAddRestaurantForm} className="mt-4 rounded-lg bg-[#7a3c47] px-3.5 py-2 text-xs font-semibold text-white">{t.addRestaurant}</button></div>}
+            {searchMode === "list" && visibleRestaurants.length === 0 && <div className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white px-5 py-14 text-center"><Search className="mx-auto text-[#6e655f]" size={22} /><p className="mt-3 text-sm font-semibold">{activeGroup ? t.groupEmptyTitle : t.noPlaces}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup ? t.groupEmptyDescription : t.tryAnotherSearch}</p><div className="mt-4 flex flex-wrap justify-center gap-2"><button type="button" onClick={openAddRestaurantForm} className="min-h-10 rounded-lg bg-[#7a3c47] px-3.5 py-2 text-xs font-semibold text-white">{t.addRestaurant}</button><button type="button" onClick={() => { setSearchMode("world"); setSearchCenter(null); setQuery(""); setMobileTab("search"); }} className="min-h-10 rounded-lg border border-[#e4dfdb] bg-white px-3.5 py-2 text-xs font-semibold text-[#70424a] hover:bg-[#f8f6f3]">{t.findWorldwide}</button></div></div>}
             {searchMode === "world" && searchingWorld && <p role="status" className="mt-4 rounded-lg border border-[#e6e0dc] bg-white py-12 text-center text-sm text-[#6e655f]">{searchCenter ? t.searchingNearby : t.searching}</p>}
             {searchMode === "world" && worldError && <div role="alert" className="mt-4 flex flex-col items-center gap-3 rounded-lg border border-[#ecd4d0] bg-white px-5 py-10 text-center sm:py-12"><p className="text-sm text-[#9a443d]">{worldError}</p><button type="button" onClick={() => { setWorldResults([]); setWorldError(""); setSearchingWorld(true); setWorldSearchAttempt((attempt) => attempt + 1); }} className="min-h-10 rounded-lg border border-[#e2d5d1] bg-[#fbf8f6] px-4 py-2 text-xs font-semibold text-[#70424a] transition hover:bg-[#f5eeeb]">{t.retry}</button></div>}
             {searchMode === "world" && query.trim().length < 2 && !searchCenter && !worldError && <p className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white py-12 text-center text-sm text-[#6e655f]">{t.enterSearch}</p>}
             {searchMode === "world" && (query.trim().length >= 2 || searchCenter) && !searchingWorld && !worldError && worldResults.length === 0 && <p className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white py-12 text-center text-sm text-[#6e655f]">{t.noWorldResults}</p>}
             {searchMode === "world" && worldResults.map((result) => {
-              const saved = activeRestaurants.some((restaurant) => restaurant.id === result.id || restaurant.externalPlaceId === result.id);
+              const saved = activeRestaurants.some((restaurant) => isSameRestaurant(restaurant, {
+                name: result.name,
+                address: result.address,
+                neighborhood: [result.neighborhood, result.country].filter(Boolean).join(", "),
+                externalPlaceId: result.id,
+              }));
               const entryDraft = worldEntryDrafts[result.id] ?? { note: "", websiteUrl: result.websiteUrl ?? "" };
               const address = [result.address || result.neighborhood, result.country].filter(Boolean).join(", ");
               const mapUrl = safeExternalHref(result.openStreetMapUrl);
@@ -1779,6 +1816,21 @@ async function lookupRestaurantWebsite(name: string, locality: string, language:
 
 function normalizeRestaurantName(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function isSameRestaurant(
+  existing: Pick<Restaurant, "name" | "externalPlaceId" | "address" | "neighborhood">,
+  candidate: { name: string; externalPlaceId?: string; address?: string; neighborhood?: string },
+) {
+  if (candidate.externalPlaceId && existing.externalPlaceId === candidate.externalPlaceId) return true;
+  if (normalizeRestaurantName(existing.name) !== normalizeRestaurantName(candidate.name)) return false;
+
+  const existingLocation = normalizeRestaurantName([existing.address, existing.neighborhood].filter(Boolean).join(" "));
+  const candidateLocation = normalizeRestaurantName([candidate.address, candidate.neighborhood].filter(Boolean).join(" "));
+  if (!existingLocation || !candidateLocation) return false;
+  const shorterLocation = existingLocation.length <= candidateLocation.length ? existingLocation : candidateLocation;
+  const longerLocation = existingLocation.length > candidateLocation.length ? existingLocation : candidateLocation;
+  return shorterLocation.length >= 4 && longerLocation.includes(shorterLocation);
 }
 
 function getDirectionsUrl(place: {
