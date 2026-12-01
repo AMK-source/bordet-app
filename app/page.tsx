@@ -1573,7 +1573,7 @@ export default function Home() {
                 <h2 className="mt-4 truncate text-[17px] font-semibold tracking-[-.02em]">{restaurant.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{restaurant.cuisine}</p>
                 {activeGroup && restaurant.ratingAverage !== undefined && (restaurant.ratingCount ?? 0) > 0 && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#faf6ed] px-2.5 py-1 text-[11px] text-[#645437]"><Star size={12} className="fill-[#bf9850] text-[#bf9850]" /><span>{t.groupRating}</span><strong className="font-semibold">{restaurant.ratingAverage.toFixed(1)}/6</strong><span className="text-[#847758]">· {t.ratingsCount(restaurant.ratingCount ?? 0)}</span></p>}
                 <p className="mt-4 flex items-start gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#92626b]" />{restaurant.address && safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl) ? <a href={safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="underline decoration-[#d1c8c4] underline-offset-4">{restaurant.address}</a> : restaurant.address || restaurant.neighborhood}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-3">{getDirectionsUrl(restaurant.latitude, restaurant.longitude) && <a href={getDirectionsUrl(restaurant.latitude, restaurant.longitude)} target="_blank" rel="noreferrer noopener" className="text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4">{t.directions}</a>}{safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl) && <a href={safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}{safeExternalHref(restaurant.websiteUrl) && <a href={safeExternalHref(restaurant.websiteUrl)} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c1] underline-offset-4"><ExternalLink size={13} />{t.website}</a>}</div>
+                <div className="mt-2 flex flex-wrap items-center gap-3">{getDirectionsUrl(restaurant) && <a href={getDirectionsUrl(restaurant)} target="_blank" rel="noreferrer noopener" className="text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4">{t.directions}</a>}{safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl) && <a href={safeExternalHref(restaurant.mapUrl ?? restaurant.openStreetMapUrl)} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}{safeExternalHref(restaurant.websiteUrl) && <a href={safeExternalHref(restaurant.websiteUrl)} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c1] underline-offset-4"><ExternalLink size={13} />{t.website}</a>}</div>
                 <p className="mt-3 min-h-8 border-t border-[#f1ece9] pt-3 text-xs leading-5 text-[#6e655f]">{restaurant.note}</p>
                 <div className="mt-3 border-t border-[#f1ece9] pt-3">
                   {restaurant.status === "Been there" ? <div><div className="flex items-center justify-between gap-2"><p className="text-xs font-medium text-[#554943]">{t.yourRating}</p><span className="text-[11px] text-[#6e655f]">{restaurant.rating ? `${restaurant.rating}/6` : t.notRated}</span></div><div className="mt-2 grid grid-cols-6 gap-1.5" role="group" aria-label={`${t.rate} ${restaurant.name}`}>
@@ -1609,7 +1609,7 @@ export default function Home() {
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#f1ece9] pt-3">
                     <button type="button" disabled={saved} onClick={() => saveWorldRestaurant(result, entryDraft)} className="rounded-md bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] disabled:cursor-default disabled:opacity-60">{saved ? (activeGroup ? t.savedToGroup : t.savedToList) : (activeGroup ? t.saveToGroup : t.saveToList)}</button>
                     <div className="flex flex-wrap items-center gap-3">
-                      {getDirectionsUrl(result.latitude, result.longitude) && <a href={getDirectionsUrl(result.latitude, result.longitude)} target="_blank" rel="noreferrer noopener" className="text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4">{t.directions}</a>}
+                      {getDirectionsUrl(result) && <a href={getDirectionsUrl(result)} target="_blank" rel="noreferrer noopener" className="text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4">{t.directions}</a>}
                       {mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}
                       {websiteUrl ? <a href={websiteUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c1] underline-offset-4"><ExternalLink size={13} />{t.website}</a> : <span className="text-xs text-[#6e655f]">{t.websiteNotListed}</span>}
                     </div>
@@ -1779,10 +1779,26 @@ function normalizeRestaurantName(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
-function getDirectionsUrl(latitude: number | undefined, longitude: number | undefined) {
-  if (latitude === undefined || longitude === undefined || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-    latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return undefined;
-  return `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`;
+function getDirectionsUrl(place: {
+  latitude?: number;
+  longitude?: number;
+  name?: string;
+  address?: string;
+  neighborhood?: string;
+  country?: string;
+}) {
+  const hasCoordinates = place.latitude !== undefined && place.longitude !== undefined &&
+    Number.isFinite(place.latitude) && Number.isFinite(place.longitude) &&
+    place.latitude >= -90 && place.latitude <= 90 && place.longitude >= -180 && place.longitude <= 180;
+  const destination = hasCoordinates
+    ? `${place.latitude},${place.longitude}`
+    : [place.name, place.address, place.neighborhood, place.country].filter(Boolean).join(", ");
+  if (!destination) return undefined;
+
+  const url = new URL("https://www.google.com/maps/dir/");
+  url.searchParams.set("api", "1");
+  url.searchParams.set("destination", destination);
+  return url.toString();
 }
 
 function formatDistance(distanceMeters: number) {
