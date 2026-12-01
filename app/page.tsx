@@ -517,6 +517,7 @@ export default function Home() {
   const [worldResults, setWorldResults] = useState<WorldwideRestaurant[]>([]);
   const [searchingWorld, setSearchingWorld] = useState(false);
   const [worldError, setWorldError] = useState("");
+  const [worldSearchAttempt, setWorldSearchAttempt] = useState(0);
   const [searchCenter, setSearchCenter] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -819,6 +820,7 @@ export default function Home() {
     const timeout = window.setTimeout(async () => {
       setSearchingWorld(true);
       setWorldError("");
+      setWorldResults([]);
       try {
         const params = new URLSearchParams({ q: query.trim(), lang: language });
         if (searchCenter) {
@@ -842,7 +844,7 @@ export default function Home() {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [language, query, searchCenter, searchMode, t.searchFailed]);
+  }, [language, query, searchCenter, searchMode, t.searchFailed, worldSearchAttempt]);
 
   const visibleRestaurants = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -1589,7 +1591,7 @@ export default function Home() {
             </div>
             {searchMode === "list" && visibleRestaurants.length === 0 && <div className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white px-5 py-14 text-center"><Search className="mx-auto text-[#6e655f]" size={22} /><p className="mt-3 text-sm font-semibold">{activeGroup ? t.groupEmptyTitle : t.noPlaces}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup ? t.groupEmptyDescription : t.tryAnotherSearch}</p><button type="button" onClick={openAddRestaurantForm} className="mt-4 rounded-lg bg-[#7a3c47] px-3.5 py-2 text-xs font-semibold text-white">{t.addRestaurant}</button></div>}
             {searchMode === "world" && searchingWorld && <p role="status" className="mt-4 rounded-lg border border-[#e6e0dc] bg-white py-12 text-center text-sm text-[#6e655f]">{searchCenter ? t.searchingNearby : t.searching}</p>}
-            {searchMode === "world" && worldError && <p role="alert" className="mt-4 rounded-lg border border-[#ecd4d0] bg-white py-12 text-center text-sm text-[#9a443d]">{worldError}</p>}
+            {searchMode === "world" && worldError && <div role="alert" className="mt-4 flex flex-col items-center gap-3 rounded-lg border border-[#ecd4d0] bg-white px-5 py-10 text-center sm:py-12"><p className="text-sm text-[#9a443d]">{worldError}</p><button type="button" onClick={() => { setWorldResults([]); setWorldError(""); setSearchingWorld(true); setWorldSearchAttempt((attempt) => attempt + 1); }} className="min-h-10 rounded-lg border border-[#e2d5d1] bg-[#fbf8f6] px-4 py-2 text-xs font-semibold text-[#70424a] transition hover:bg-[#f5eeeb]">{t.retry}</button></div>}
             {searchMode === "world" && query.trim().length < 2 && !searchCenter && !worldError && <p className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white py-12 text-center text-sm text-[#6e655f]">{t.enterSearch}</p>}
             {searchMode === "world" && (query.trim().length >= 2 || searchCenter) && !searchingWorld && !worldError && worldResults.length === 0 && <p className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white py-12 text-center text-sm text-[#6e655f]">{t.noWorldResults}</p>}
             {searchMode === "world" && worldResults.map((result) => {
