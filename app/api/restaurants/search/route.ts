@@ -134,10 +134,13 @@ export async function GET(request: NextRequest) {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": PHOTON_USER_AGENT },
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(3500),
       next: { revalidate: 900 },
     });
-    if (!response.ok) return searchError();
+    if (!response.ok) {
+      logUpstreamStatus("Photon", response.status);
+      return searchError();
+    }
 
     const data = await response.json() as { features?: PhotonFeature[] };
     const candidates = (data.features ?? []).flatMap((feature): Candidate[] => {
@@ -227,7 +230,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ results }, {
       headers: { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600" },
     });
-  } catch {
+  } catch (error) {
+    logUpstreamFailure("restaurant search route", error);
     return searchError();
   }
 }
@@ -240,10 +244,13 @@ async function searchNearby(query: string, latitude: number, longitude: number) 
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": PHOTON_USER_AGENT },
-      signal: AbortSignal.timeout(6500),
+      signal: AbortSignal.timeout(5500),
       next: { revalidate: 120 },
     });
-    if (!response.ok) return searchError();
+    if (!response.ok) {
+      logUpstreamStatus("OpenStreetMap nearby search", response.status);
+      return searchError();
+    }
 
     const data = await response.json() as { elements?: OsmElement[] };
     const elements = data.elements ?? [];
@@ -300,7 +307,8 @@ async function searchNearby(query: string, latitude: number, longitude: number) 
     return NextResponse.json({ results, radiusMeters: NEARBY_RADIUS_METERS }, {
       headers: { "Cache-Control": "private, no-store" },
     });
-  } catch {
+  } catch (error) {
+    logUpstreamFailure("OpenStreetMap nearby search", error);
     return searchError();
   }
 }
@@ -321,17 +329,21 @@ async function fetchOsmTags(candidates: Candidate[]) {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": PHOTON_USER_AGENT },
-      signal: AbortSignal.timeout(2500),
+      signal: AbortSignal.timeout(1500),
       next: { revalidate: 900 },
     });
-    if (!response.ok) return tagsByElement;
+    if (!response.ok) {
+      logUpstreamStatus("OpenStreetMap restaurant details", response.status);
+      return tagsByElement;
+    }
 
     const data = await response.json() as { elements?: OsmElement[] };
     for (const element of data.elements ?? []) {
       if (!element.type || element.id === undefined || !element.tags) continue;
       tagsByElement.set(`${element.type}/${element.id}`, element.tags);
     }
-  } catch {
+  } catch (error) {
+    logUpstreamFailure("OpenStreetMap restaurant details", error);
     // Return Photon results without extra metadata if the tag lookup is unavailable.
   }
   return tagsByElement;
@@ -356,10 +368,13 @@ async function fetchCommonsPhotos(fileTitles: string[]) {
     try {
       const response = await fetch(url, {
         headers: { "User-Agent": PHOTON_USER_AGENT },
-        signal: AbortSignal.timeout(2500),
+        signal: AbortSignal.timeout(1500),
         next: { revalidate: 86400 },
       });
-      if (!response.ok) continue;
+      if (!response.ok) {
+        logUpstreamStatus("Wikimedia Commons photo metadata", response.status);
+        continue;
+      }
 
       const data = await response.json() as { query?: { pages?: CommonsPage[] } };
       for (const page of data.query?.pages ?? []) {
@@ -392,7 +407,8 @@ async function fetchCommonsPhotos(fileTitles: string[]) {
           licenseUrl,
         });
       }
-    } catch {
+    } catch (error) {
+      logUpstreamFailure("Wikimedia Commons photo metadata", error);
       // Restaurant results remain usable without an image if Commons is unavailable.
     }
   }
@@ -423,6 +439,20 @@ function isValidCoordinates(latitude: number, longitude: number) {
 
 function searchError() {
   return NextResponse.json({ error: "The worldwide restaurant directory is temporarily unavailable." }, { status: 502 });
+}
+
+function logUpstreamStatus(provider: string, status: number) {
+  console.warn(`[Bordet search] ${provider} returned HTTP ${status}`);
+}
+
+function logUpstreamFailure(provider: string, error: unknown) {
+  const name = error instanceof Error ? error.name : "UnknownError";
+  let code: string | undefined;
+  if (error && typeof error === "object" && "cause" in error) {
+    const cause = error.cause;
+    if (cause && typeof cause === "object" && "code" in cause && typeof cause.code === "string") code = cause.code;
+  }
+  console.warn(`[Bordet search] ${provider} request failed`, { name, code });
 }
 
 function getCommonsFileTitle(value?: string) {
