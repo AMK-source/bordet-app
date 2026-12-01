@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
     if (!rawLatitude?.trim() || !rawLongitude?.trim() || !isValidCoordinates(latitude, longitude)) {
       return NextResponse.json({ error: "A valid location is required for nearby search." }, { status: 400 });
     }
-    return searchNearby(query, roundCoordinate(latitude), roundCoordinate(longitude));
+    return searchNearby(query, roundCoordinate(latitude), roundCoordinate(longitude), params.get("lang") === "nb" ? "nb" : "en");
   }
 
   if (query.length < 2) {
@@ -143,45 +143,9 @@ export async function GET(request: NextRequest) {
     }
 
     const data = await response.json() as { features?: PhotonFeature[] };
-    const candidates = (data.features ?? []).flatMap((feature): Candidate[] => {
-      const properties = feature.properties;
-      const coordinates = feature.geometry?.coordinates;
-      const osmId = properties?.osm_id;
-      const osmType = properties?.osm_type?.toUpperCase();
-      if (!properties?.name || osmId === undefined || !osmType || !coordinates || !RESTAURANT_TAGS.has(properties.osm_value ?? "")) return [];
-
-      const latitude = Number(coordinates[1]);
-      const longitude = Number(coordinates[0]);
-      if (!isValidCoordinates(latitude, longitude)) return [];
-
-      const elementType = ({ N: "node", W: "way", R: "relation" } as const)[osmType as "N" | "W" | "R"];
-      if (!elementType) return [];
-
-      const elementId = String(osmId);
-      const addressStreet = [properties.housenumber, properties.street].filter(Boolean).join(" ");
-      const city = properties.city ?? properties.district ?? properties.state ?? "";
-      return [{
-        id: `osm-${osmType}-${elementId}`,
-        name: properties.name,
-        cuisine: formatCuisine(properties.cuisine) || "Restaurant",
-        address: [addressStreet, properties.postcode, city].filter(Boolean).join(", "),
-        neighborhood: [properties.district, properties.city ?? properties.state].filter(Boolean).join(", "),
-        country: properties.country ?? "",
-        openStreetMapUrl: `https://www.openstreetmap.org/${elementType}/${elementId}`,
-        elementType,
-        elementId,
-        photonImage: properties.image,
-        photonWebsite: properties.website,
-        latitude,
-        longitude,
-        addressParts: {
-          houseNumber: properties.housenumber,
-          street: properties.street,
-          postcode: properties.postcode,
-          city,
-        },
-      }];
-    });
+    const candidates = (data.features ?? [])
+      .map(photonFeatureToCandidate)
+      .filter((candidate): candidate is Candidate => candidate !== undefined);
 
     const osmTags = await fetchOsmTags(candidates);
     const imageTitles = [...new Set(candidates.flatMap((candidate) => {
@@ -236,20 +200,20 @@ export async function GET(request: NextRequest) {
   }
 }
 
-async function searchNearby(query: string, latitude: number, longitude: number) {
-  const overpassQuery = `[out:json][timeout:7];(nwr(around:${NEARBY_RADIUS_METERS},${latitude},${longitude})["amenity"="restaurant"]["name"];);out center tags ${NEARBY_LIMIT};`;
+async function searchNearby(query: string, latitude: number, longitude: number, language: "en" | "nb") {
+  const overpassQuery = `[out:json][timeout:5];(nwr(around:${NEARBY_RADIUS_METERS},${latitude},${longitude})["amenity"="restaurant"]["name"];);out center tags ${NEARBY_LIMIT};`;
   const url = new URL("https://overpass-api.de/api/interpreter");
   url.searchParams.set("data", overpassQuery);
 
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": PHOTON_USER_AGENT },
-      signal: AbortSignal.timeout(5500),
+      signal: AbortSignal.timeout(3500),
       next: { revalidate: 120 },
     });
     if (!response.ok) {
       logUpstreamStatus("OpenStreetMap nearby search", response.status);
-      return searchError();
+      return searchNearbyWithPhoton(query, latitude, longitude, language);
     }
 
     const data = await response.json() as { elements?: OsmElement[] };
@@ -309,8 +273,151 @@ async function searchNearby(query: string, latitude: number, longitude: number) 
     });
   } catch (error) {
     logUpstreamFailure("OpenStreetMap nearby search", error);
+    return searchNearbyWithPhoton(query, latitude, longitude, language);
+  }
+}
+
+async function searchNearbyWithPhoton(query: string, latitude: number, longitude: number, language: "en" | "nb") {
+  let locality = "";
+  const reverseUrl = new URL("https://photon.komoot.io/reverse/");
+  reverseUrl.searchParams.set("lat", String(latitude));
+  reverseUrl.searchParams.set("lon", String(longitude));
+  reverseUrl.searchParams.set("lang", language);
+
+  try {
+    const reverseResponse = await fetch(reverseUrl, {
+      headers: { "User-Agent": PHOTON_USER_AGENT },
+      signal: AbortSignal.timeout(2200),
+    });
+    if (reverseResponse.ok) {
+      const reverseData = await reverseResponse.json() as { features?: PhotonFeature[] };
+      const properties = reverseData.features?.[0]?.properties;
+      locality = properties?.city ?? properties?.district ?? properties?.state ?? "";
+    } else {
+      logUpstreamStatus("Photon nearby location lookup", reverseResponse.status);
+    }
+  } catch (error) {
+    logUpstreamFailure("Photon nearby location lookup", error);
+  }
+
+  const url = new URL("https://photon.komoot.io/api/");
+  url.searchParams.set("q", [query || "restaurant", locality].filter(Boolean).join(" "));
+  url.searchParams.set("lat", String(latitude));
+  url.searchParams.set("lon", String(longitude));
+  url.searchParams.set("zoom", "18");
+  url.searchParams.set("location_bias_scale", "1");
+  url.searchParams.set("limit", "100");
+  url.searchParams.set("lang", language);
+  url.searchParams.set("osm_tag", "amenity:restaurant");
+
+  try {
+    const response = await fetch(url, {
+      headers: { "User-Agent": PHOTON_USER_AGENT },
+      signal: AbortSignal.timeout(1800),
+    });
+    if (!response.ok) {
+      logUpstreamStatus("Photon nearby fallback", response.status);
+      return searchError();
+    }
+
+    const data = await response.json() as { features?: PhotonFeature[] };
+    const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean);
+    const candidates = (data.features ?? [])
+      .map(photonFeatureToCandidate)
+      .filter((candidate): candidate is Candidate => candidate !== undefined)
+      .map((candidate) => ({
+        ...candidate,
+        distanceMeters: calculateDistanceMeters(latitude, longitude, candidate.latitude, candidate.longitude),
+      }))
+      .filter((candidate) => candidate.distanceMeters <= NEARBY_RADIUS_METERS)
+      .filter((candidate) => {
+        const searchable = normalizeSearchText([
+          candidate.name,
+          candidate.cuisine,
+          candidate.address,
+          candidate.neighborhood,
+          candidate.country,
+        ].filter(Boolean).join(" "));
+        return terms.every((term) => searchable.includes(term));
+      })
+      .sort((left, right) => (left.distanceMeters ?? 0) - (right.distanceMeters ?? 0));
+
+    const imageTitles = [...new Set(candidates.flatMap((candidate) => {
+      const title = getCommonsFileTitle(candidate.photonImage);
+      return title ? [title] : [];
+    }))].slice(0, 50);
+    const commonsPhotos = await fetchCommonsPhotos(imageTitles);
+    const results: RestaurantResult[] = candidates.map((candidate) => {
+      const imageTitle = getCommonsFileTitle(candidate.photonImage);
+      const photo = imageTitle ? commonsPhotos.get(imageTitle) : undefined;
+      return {
+        id: candidate.id,
+        name: candidate.name,
+        cuisine: candidate.cuisine,
+        address: candidate.address,
+        neighborhood: candidate.neighborhood,
+        country: candidate.country,
+        openStreetMapUrl: candidate.openStreetMapUrl,
+        websiteUrl: normalizeExternalUrl(candidate.photonWebsite, true),
+        imageUrl: photo?.thumbUrl,
+        imageAttribution: photo?.attribution,
+        imageLicense: photo?.license,
+        imageLicenseUrl: photo?.licenseUrl,
+        imageSourceUrl: photo?.sourceUrl,
+        latitude: candidate.latitude,
+        longitude: candidate.longitude,
+        distanceMeters: candidate.distanceMeters,
+      };
+    });
+
+    console.warn("[Bordet search] Nearby search used Photon fallback");
+    return NextResponse.json({ results, radiusMeters: NEARBY_RADIUS_METERS, fallback: "photon" }, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  } catch (error) {
+    logUpstreamFailure("Photon nearby fallback", error);
     return searchError();
   }
+}
+
+function photonFeatureToCandidate(feature: PhotonFeature): Candidate | undefined {
+  const properties = feature.properties;
+  const coordinates = feature.geometry?.coordinates;
+  const osmId = properties?.osm_id;
+  const osmType = properties?.osm_type?.toUpperCase();
+  if (!properties?.name || osmId === undefined || !osmType || !coordinates || !RESTAURANT_TAGS.has(properties.osm_value ?? "")) return undefined;
+
+  const latitude = Number(coordinates[1]);
+  const longitude = Number(coordinates[0]);
+  if (!isValidCoordinates(latitude, longitude)) return undefined;
+
+  const elementType = ({ N: "node", W: "way", R: "relation" } as const)[osmType as "N" | "W" | "R"];
+  if (!elementType) return undefined;
+
+  const elementId = String(osmId);
+  const addressStreet = [properties.housenumber, properties.street].filter(Boolean).join(" ");
+  const city = properties.city ?? properties.district ?? properties.state ?? "";
+  return {
+    id: `osm-${osmType}-${elementId}`,
+    name: properties.name,
+    cuisine: formatCuisine(properties.cuisine) || "Restaurant",
+    address: [addressStreet, properties.postcode, city].filter(Boolean).join(", "),
+    neighborhood: [properties.district, properties.city ?? properties.state].filter(Boolean).join(", "),
+    country: properties.country ?? "",
+    openStreetMapUrl: `https://www.openstreetmap.org/${elementType}/${elementId}`,
+    elementType,
+    elementId,
+    photonImage: properties.image,
+    photonWebsite: properties.website,
+    latitude,
+    longitude,
+    addressParts: {
+      houseNumber: properties.housenumber,
+      street: properties.street,
+      postcode: properties.postcode,
+      city,
+    },
+  };
 }
 
 async function fetchOsmTags(candidates: Candidate[]) {
