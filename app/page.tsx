@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Mail,
   MapPin,
+  Pencil,
   Plus,
   Search,
   Star,
@@ -214,6 +215,11 @@ const messages = {
     commentPlaceholder: "Add a comment about this restaurant…",
     websitePlaceholder: "https://example.com",
     foundInDirectory: "Found in OpenStreetMap",
+    websiteLookupHint: "Leave this blank and Bordet will try to find the website from the restaurant name and area.",
+    findingWebsite: "Looking for the website…",
+    websiteLookupNotFound: "Restaurant added. No website was found; you can edit the restaurant to add one later.",
+    editRestaurant: "Edit restaurant",
+    saveChanges: "Save changes",
     savePlace: "Save place",
     cuisineMissing: "Cuisine not added",
     neighborhoodMissing: "Neighborhood not added",
@@ -390,6 +396,11 @@ const messages = {
     commentPlaceholder: "Skriv et notat om restauranten…",
     websitePlaceholder: "https://eksempel.no",
     foundInDirectory: "Funnet i OpenStreetMap",
+    websiteLookupHint: "La feltet stå tomt, så prøver Bordet å finne nettsiden fra navn og område.",
+    findingWebsite: "Leter etter nettsiden…",
+    websiteLookupNotFound: "Restauranten er lagt til. Fant ingen nettside; du kan redigere stedet og legge den til senere.",
+    editRestaurant: "Rediger restaurant",
+    saveChanges: "Lagre endringer",
     savePlace: "Lagre sted",
     cuisineMissing: "Kjøkken ikke lagt til",
     neighborhoodMissing: "Område ikke lagt til",
@@ -515,6 +526,10 @@ export default function Home() {
   const [note, setNote] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [worldEntryDrafts, setWorldEntryDrafts] = useState<Record<string, WorldEntryDraft>>({});
+  const [lookingUpWebsite, setLookingUpWebsite] = useState(false);
+  const [websiteLookupMessage, setWebsiteLookupMessage] = useState("");
+  const [editingRestaurantId, setEditingRestaurantId] = useState<string | null>(null);
+  const websiteLookupController = useRef<AbortController | null>(null);
   const t = messages[language];
   const activeGroup = groups.find((group) => group.id === activeGroupId) ?? null;
   const activeRestaurants = activeGroup?.restaurants ?? restaurants;
@@ -1009,6 +1024,8 @@ export default function Home() {
   }
 
   function goToDashboard() {
+    websiteLookupController.current?.abort();
+    websiteLookupController.current = null;
     setActiveGroupId(null);
     setSearchMode("list");
     setSearchCenter(null);
@@ -1021,8 +1038,67 @@ export default function Home() {
     setNeighborhood("");
     setNote("");
     setWebsiteUrl("");
+    setEditingRestaurantId(null);
+    setLookingUpWebsite(false);
+    setWebsiteLookupMessage("");
     setMobileTab("list");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function resetRestaurantForm() {
+    setEditingRestaurantId(null);
+    setName("");
+    setCuisine("");
+    setNeighborhood("");
+    setNote("");
+    setWebsiteUrl("");
+  }
+
+  function openAddRestaurantForm() {
+    websiteLookupController.current?.abort();
+    websiteLookupController.current = null;
+    setLookingUpWebsite(false);
+    resetRestaurantForm();
+    setWebsiteLookupMessage("");
+    setShowForm(true);
+  }
+
+  function closeRestaurantForm() {
+    websiteLookupController.current?.abort();
+    websiteLookupController.current = null;
+    resetRestaurantForm();
+    setLookingUpWebsite(false);
+    setShowForm(false);
+  }
+
+  function startEditingRestaurant(restaurant: Restaurant) {
+    websiteLookupController.current?.abort();
+    websiteLookupController.current = null;
+    setLookingUpWebsite(false);
+    setEditingRestaurantId(restaurant.id);
+    setName(restaurant.name);
+    setCuisine(restaurant.cuisine);
+    setNeighborhood(restaurant.neighborhood);
+    setNote(restaurant.note);
+    setWebsiteUrl(restaurant.websiteUrl ?? "");
+    setWebsiteLookupMessage("");
+    setShowForm(true);
+    window.setTimeout(() => document.getElementById("restaurant-entry-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  }
+
+  function saveRestaurantEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingRestaurantId || !name.trim()) return;
+    const id = editingRestaurantId;
+    updateRestaurant(id, (current) => ({
+      ...current,
+      name: name.trim(),
+      cuisine: cuisine.trim() || t.cuisineMissing,
+      neighborhood: neighborhood.trim() || t.neighborhoodMissing,
+      note: note.trim(),
+      websiteUrl: normalizeWebsiteInput(websiteUrl),
+    }));
+    closeRestaurantForm();
   }
 
   function updateActiveRestaurants(update: (current: Restaurant[]) => Restaurant[]) {
@@ -1043,10 +1119,31 @@ export default function Home() {
     }
   }
 
-  function addRestaurant(event: FormEvent<HTMLFormElement>) {
+  async function addRestaurant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) return;
+    if (editingRestaurantId) {
+      saveRestaurantEdit(event);
+      return;
+    }
+
+    let resolvedWebsiteUrl = normalizeWebsiteInput(websiteUrl);
+    const attemptedWebsiteLookup = !resolvedWebsiteUrl;
+    setWebsiteLookupMessage("");
+    if (attemptedWebsiteLookup) {
+      const controller = new AbortController();
+      websiteLookupController.current = controller;
+      setLookingUpWebsite(true);
+      try {
+        resolvedWebsiteUrl = await lookupRestaurantWebsite(trimmedName, neighborhood.trim(), language, controller.signal);
+      } finally {
+        if (websiteLookupController.current === controller) websiteLookupController.current = null;
+        setLookingUpWebsite(false);
+      }
+      if (controller.signal.aborted) return;
+    }
+
     updateActiveRestaurants((current) => [
       {
         id: createLocalId(),
@@ -1054,18 +1151,15 @@ export default function Home() {
         cuisine: cuisine.trim() || t.cuisineMissing,
         neighborhood: neighborhood.trim() || t.neighborhoodMissing,
         note: note.trim() || t.addedToList,
-        websiteUrl: normalizeWebsiteInput(websiteUrl),
+        websiteUrl: resolvedWebsiteUrl,
         status: "Want to try",
         color: "from-amber-100 via-orange-50 to-stone-50",
         symbol: "✨",
       },
       ...current,
     ]);
-    setName("");
-    setCuisine("");
-    setNeighborhood("");
-    setNote("");
-    setWebsiteUrl("");
+    if (attemptedWebsiteLookup && !resolvedWebsiteUrl) setWebsiteLookupMessage(t.websiteLookupNotFound);
+    resetRestaurantForm();
     setFilter("Everything");
     setQuery("");
     setShowForm(false);
@@ -1421,11 +1515,12 @@ export default function Home() {
             <div className="flex items-center gap-3"><LanguagePicker language={language} onChange={changeLanguage} /><button type="button" onClick={() => setShowAccountDialog(true)} className="hidden h-9 max-w-52 items-center gap-2 truncate rounded-lg border border-[#e4dfdb] bg-white px-3 text-xs font-medium text-[#70424a] lg:inline-flex"><CircleUserRound size={15} />{cloudUser?.email || t.account}</button><button type="button" onClick={() => setSelectedProfile({ id: "owner", name: displayName, email: cloudUser?.email ?? "", role: "owner" })} aria-label={t.profile} className="rounded-full ring-2 ring-transparent transition hover:ring-[#f0e4e5]"><Avatar name={displayName} /></button></div>
           </header>
           {cloudError && <p role="alert" className="mx-auto mt-3 max-w-[1120px] rounded-lg bg-[#fcf2f1] p-3 text-xs leading-5 text-[#9a443d]">{cloudError}</p>}
+          {websiteLookupMessage && <p role="status" className="mx-auto mt-3 max-w-[1120px] rounded-lg bg-[#f5f1ee] p-3 text-xs leading-5 text-[#70424a]">{websiteLookupMessage}</p>}
 
           <div className={`mx-auto max-w-[1120px] ${mobileTab === "groups" || mobileTab === "profile" ? "hidden lg:block" : "app-view-enter"}`}>
             <div className="mt-5 flex flex-wrap items-end justify-between gap-3 border-b border-[#e6e0dc] pb-5 sm:mt-10 sm:gap-4 sm:pb-6">
               <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#92626b] sm:text-xs">{searchMode === "world" ? t.findWorldwide : activeGroup ? t.currentGroup : t.myRestaurants}</p><h1 className="mt-1.5 text-[28px] font-semibold leading-tight tracking-[-.04em] sm:mt-2 sm:text-[36px]">{searchMode === "world" ? t.findWorldwide : activeGroup ? t.groupPageTitle(activeGroup.name) : t.greeting(displayName)}</h1><p className="mt-1.5 max-w-2xl text-[13px] leading-5 text-[#6e655f] sm:mt-2 sm:text-sm sm:leading-6">{searchMode === "world" ? t.worldSearchHint : activeGroup ? t.groupPageDescription : t.heroSubtitle}</p></div>
-              <div className="hidden flex-wrap gap-2 sm:flex">{activeGroup && <button type="button" onClick={() => { setFriendError(""); setShowAddFriend(true); }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#ddd3d1] bg-white px-3.5 text-sm font-medium text-[#75474e] hover:bg-[#fcf9f8]"><Plus size={16} />{t.addFriend}</button>}<button type="button" onClick={() => setShowForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-3.5 text-sm font-semibold text-white transition hover:bg-[#612d36]"><Plus size={16} />{t.addRestaurant}</button></div>
+              <div className="hidden flex-wrap gap-2 sm:flex">{activeGroup && <button type="button" onClick={() => { setFriendError(""); setShowAddFriend(true); }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#ddd3d1] bg-white px-3.5 text-sm font-medium text-[#75474e] hover:bg-[#fcf9f8]"><Plus size={16} />{t.addFriend}</button>}<button type="button" onClick={openAddRestaurantForm} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-3.5 text-sm font-semibold text-white transition hover:bg-[#612d36]"><Plus size={16} />{t.addRestaurant}</button></div>
             </div>
 
             {activeGroup && searchMode === "list" && <>
@@ -1458,15 +1553,16 @@ export default function Home() {
               {searchMode === "list" && <p className="text-xs text-[#6e655f]">{visibleRestaurants.length} {t.places}</p>}
             </div>
 
-            {showForm && <form onSubmit={addRestaurant} className="mt-4 rounded-lg border border-[#e4dfdb] bg-white p-4 sm:p-5">
-              <div className="mb-4 flex items-center justify-between"><div><p className="text-sm font-semibold">{activeGroup ? t.saveToGroup : t.addToYourList}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup && cloudUser ? t.groupCloudNote : activeGroup ? t.groupPreviewNote : t.savedBrowserNotShared}</p></div><button type="button" onClick={() => setShowForm(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div>
+            {showForm && <form id="restaurant-entry-form" onSubmit={addRestaurant} className="mt-4 scroll-mt-24 rounded-lg border border-[#e4dfdb] bg-white p-4 sm:p-5">
+              <div className="mb-4 flex items-center justify-between"><div><p className="text-sm font-semibold">{editingRestaurantId ? t.editRestaurant : activeGroup ? t.saveToGroup : t.addToYourList}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup && cloudUser ? t.groupCloudNote : activeGroup ? t.groupPreviewNote : t.savedBrowserNotShared}</p></div><button type="button" disabled={lookingUpWebsite} onClick={closeRestaurantForm} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed] disabled:opacity-50"><X size={17} /></button></div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <input autoFocus required aria-label={t.restaurantName} value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" />
-                <input aria-label={t.cuisineStyle} value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" />
-                <input aria-label={t.neighborhood} value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" />
-                <input type="url" inputMode="url" autoComplete="url" aria-label={t.website} value={websiteUrl} onBlur={() => setWebsiteUrl(normalizeWebsiteInput(websiteUrl) ?? websiteUrl)} onChange={(event) => setWebsiteUrl(event.target.value)} placeholder={t.websitePlaceholder} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" />
-                <textarea aria-label={t.whyGo} rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.commentPlaceholder} className="min-h-11 resize-y rounded-lg border border-[#e4dfdb] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#92626b] sm:col-span-2" />
-                <button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white hover:bg-[#612d36] sm:col-span-2"><Check size={16} />{t.savePlace}</button>
+                <input autoFocus required disabled={lookingUpWebsite} aria-label={t.restaurantName} value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b] disabled:opacity-60" />
+                <input disabled={lookingUpWebsite} aria-label={t.cuisineStyle} value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b] disabled:opacity-60" />
+                <input disabled={lookingUpWebsite} aria-label={t.neighborhood} value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b] disabled:opacity-60" />
+                <input type="url" inputMode="url" autoComplete="url" disabled={lookingUpWebsite} aria-label={t.website} value={websiteUrl} onBlur={() => setWebsiteUrl(normalizeWebsiteInput(websiteUrl) ?? websiteUrl)} onChange={(event) => setWebsiteUrl(event.target.value)} placeholder={t.websitePlaceholder} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b] disabled:opacity-60" />
+                {!editingRestaurantId && <p role={lookingUpWebsite ? "status" : undefined} className="text-xs leading-5 text-[#6e655f] sm:col-span-2">{lookingUpWebsite ? t.findingWebsite : t.websiteLookupHint}</p>}
+                <textarea disabled={lookingUpWebsite} aria-label={t.whyGo} rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.commentPlaceholder} className="min-h-11 resize-y rounded-lg border border-[#e4dfdb] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#92626b] disabled:opacity-60 sm:col-span-2" />
+                <button type="submit" disabled={lookingUpWebsite} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white hover:bg-[#612d36] disabled:cursor-wait disabled:opacity-70 sm:col-span-2"><Check size={16} />{lookingUpWebsite ? t.findingWebsite : editingRestaurantId ? t.saveChanges : t.savePlace}</button>
               </div>
             </form>}
 
@@ -1485,12 +1581,13 @@ export default function Home() {
                   </div></div> : <button type="button" onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Been there" }))} className="min-h-10 rounded-lg bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] hover:bg-[#ede1e2]">{t.markVisited}</button>}
                   <div className="mt-2 flex items-center justify-end gap-1">
                     {restaurant.status === "Been there" && <button type="button" aria-label={`${t.moveBack}: ${restaurant.name}`} title={t.moveBack} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Want to try", rating: undefined }))} className="min-h-9 rounded-md px-2 py-2 text-[11px] text-[#6e655f] hover:bg-[#f5f0ed]">{t.undo}</button>}
+                    <button type="button" aria-label={`${t.editRestaurant}: ${restaurant.name}`} title={t.editRestaurant} onClick={() => startEditingRestaurant(restaurant)} className="min-h-9 rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed] hover:text-[#70424a]"><Pencil size={14} /></button>
                     <button type="button" aria-label={`${t.remove} ${restaurant.name}`} title={t.remove} onClick={() => updateActiveRestaurants((current) => current.filter((item) => item.id !== restaurant.id))} className="min-h-9 rounded-md p-2 text-[#6e655f] hover:bg-[#f7eded] hover:text-[#963f47]"><X size={14} /></button>
                   </div>
                 </div>
               </article>)}
             </div>
-            {searchMode === "list" && visibleRestaurants.length === 0 && <div className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white px-5 py-14 text-center"><Search className="mx-auto text-[#6e655f]" size={22} /><p className="mt-3 text-sm font-semibold">{activeGroup ? t.groupEmptyTitle : t.noPlaces}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup ? t.groupEmptyDescription : t.tryAnotherSearch}</p><button type="button" onClick={() => setShowForm(true)} className="mt-4 rounded-lg bg-[#7a3c47] px-3.5 py-2 text-xs font-semibold text-white">{t.addRestaurant}</button></div>}
+            {searchMode === "list" && visibleRestaurants.length === 0 && <div className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white px-5 py-14 text-center"><Search className="mx-auto text-[#6e655f]" size={22} /><p className="mt-3 text-sm font-semibold">{activeGroup ? t.groupEmptyTitle : t.noPlaces}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup ? t.groupEmptyDescription : t.tryAnotherSearch}</p><button type="button" onClick={openAddRestaurantForm} className="mt-4 rounded-lg bg-[#7a3c47] px-3.5 py-2 text-xs font-semibold text-white">{t.addRestaurant}</button></div>}
             {searchMode === "world" && searchingWorld && <p role="status" className="mt-4 rounded-lg border border-[#e6e0dc] bg-white py-12 text-center text-sm text-[#6e655f]">{searchCenter ? t.searchingNearby : t.searching}</p>}
             {searchMode === "world" && worldError && <p role="alert" className="mt-4 rounded-lg border border-[#ecd4d0] bg-white py-12 text-center text-sm text-[#9a443d]">{worldError}</p>}
             {searchMode === "world" && query.trim().length < 2 && !searchCenter && !worldError && <p className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white py-12 text-center text-sm text-[#6e655f]">{t.enterSearch}</p>}
@@ -1545,7 +1642,7 @@ export default function Home() {
       </div>
 
       <nav aria-label={t.menu} className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e8e2de] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_28px_-24px_rgba(43,32,34,.3)] backdrop-blur-xl lg:hidden">
-        <div className="mx-auto grid min-h-[68px] max-w-[520px] grid-cols-5 items-center px-1 pt-1.5">{mobileNavigation.map(({ id, label, Icon }) => id === "add" ? <button key={id} type="button" aria-label={t.addRestaurant} onClick={() => { setSearchMode("list"); setQuery(""); setMobileTab("list"); setShowForm(true); }} className="flex min-h-14 flex-col items-center justify-center gap-1 text-[9px] font-semibold text-[#6f4148] active:scale-95"><span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#7a3c47] text-white shadow-[0_6px_14px_-6px_rgba(73,34,42,.65)]"><Icon size={19} strokeWidth={2.3} /></span><span>{label}</span></button> : <button key={id} type="button" aria-current={mobileTab === id ? "page" : undefined} onClick={() => navigateMobile(id)} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[9px] font-medium transition-transform duration-150 active:scale-95 ${mobileTab === id ? "bg-[#f5eeee] text-[#7a3c47]" : "text-[#706763] hover:text-[#43383a]"}`}><Icon size={19} strokeWidth={mobileTab === id ? 2.2 : 1.8} /><span>{label}</span></button>)}</div>
+        <div className="mx-auto grid min-h-[68px] max-w-[520px] grid-cols-5 items-center px-1 pt-1.5">{mobileNavigation.map(({ id, label, Icon }) => id === "add" ? <button key={id} type="button" aria-label={t.addRestaurant} onClick={() => { setSearchMode("list"); setQuery(""); setMobileTab("list"); openAddRestaurantForm(); }} className="flex min-h-14 flex-col items-center justify-center gap-1 text-[9px] font-semibold text-[#6f4148] active:scale-95"><span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#7a3c47] text-white shadow-[0_6px_14px_-6px_rgba(73,34,42,.65)]"><Icon size={19} strokeWidth={2.3} /></span><span>{label}</span></button> : <button key={id} type="button" aria-current={mobileTab === id ? "page" : undefined} onClick={() => navigateMobile(id)} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[9px] font-medium transition-transform duration-150 active:scale-95 ${mobileTab === id ? "bg-[#f5eeee] text-[#7a3c47]" : "text-[#706763] hover:text-[#43383a]"}`}><Icon size={19} strokeWidth={mobileTab === id ? 2.2 : 1.8} /><span>{label}</span></button>)}</div>
       </nav>
 
       {showAccountDialog && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4">
@@ -1634,6 +1731,52 @@ function normalizeWebsiteInput(value: string) {
   if (!trimmed) return undefined;
   const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   return safeExternalHref(withProtocol);
+}
+
+async function lookupRestaurantWebsite(name: string, locality: string, language: Language, signal: AbortSignal) {
+  const requestController = new AbortController();
+  const forwardAbort = () => requestController.abort();
+  signal.addEventListener("abort", forwardAbort, { once: true });
+  const timeoutId = window.setTimeout(() => requestController.abort(), 6500);
+  try {
+    const query = [name, locality].filter(Boolean).join(" ").slice(0, 100);
+    const params = new URLSearchParams({ q: query, lang: language });
+    const response = await fetch(`/api/restaurants/search?${params.toString()}`, { signal: requestController.signal });
+    if (!response.ok) return undefined;
+
+    const data = await response.json() as { results?: WorldwideRestaurant[] };
+    const normalizedName = normalizeRestaurantName(name);
+    const exactMatches = (data.results ?? []).filter((restaurant) => normalizeRestaurantName(restaurant.name) === normalizedName);
+    const candidates = exactMatches.flatMap((restaurant) => {
+      const website = normalizeWebsiteInput(restaurant.websiteUrl ?? "");
+      return website ? [{ restaurant, website }] : [];
+    });
+    if (candidates.length === 0) return undefined;
+
+    const normalizedLocality = normalizeRestaurantName(locality);
+    if (normalizedLocality) {
+      const localMatches = candidates.filter(({ restaurant }) =>
+        normalizeRestaurantName(`${restaurant.neighborhood} ${restaurant.address}`).includes(normalizedLocality),
+      );
+      if (localMatches.length === 1) return localMatches[0].website;
+      if (localMatches.length > 1) {
+        const localWebsites = new Set(localMatches.map((candidate) => candidate.website));
+        return localWebsites.size === 1 ? [...localWebsites][0] : undefined;
+      }
+    }
+
+    const websites = new Set(candidates.map((candidate) => candidate.website));
+    return websites.size === 1 ? [...websites][0] : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal.removeEventListener("abort", forwardAbort);
+  }
+}
+
+function normalizeRestaurantName(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
 function getDirectionsUrl(latitude: number | undefined, longitude: number | undefined) {
