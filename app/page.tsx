@@ -68,6 +68,11 @@ type WorldwideRestaurant = {
   distanceMeters?: number;
 };
 
+type WorldEntryDraft = {
+  note: string;
+  websiteUrl: string;
+};
+
 type GroupMember = {
   id: string;
   name: string;
@@ -205,7 +210,10 @@ const messages = {
     restaurantName: "Restaurant name",
     cuisineStyle: "Cuisine or style",
     neighborhood: "Neighborhood",
-    whyGo: "Why do you want to go?",
+    whyGo: "Comment or note",
+    commentPlaceholder: "Add a comment about this restaurant…",
+    websitePlaceholder: "https://example.com",
+    foundInDirectory: "Found in OpenStreetMap",
     savePlace: "Save place",
     cuisineMissing: "Cuisine not added",
     neighborhoodMissing: "Neighborhood not added",
@@ -223,6 +231,7 @@ const messages = {
     tryAnotherSearch: "Try another search or change your filter.",
     searching: "Searching the worldwide restaurant directory…",
     searchFailed: "Restaurant search is temporarily unavailable.",
+    goToDashboard: "Go to my restaurant dashboard",
     enterSearch: "Enter a restaurant name or a cuisine and city to search the world.",
     noWorldResults: "No restaurants found. Try a restaurant name or a city with cuisine, like “sushi in Tokyo”.",
     addressMissing: "Address not listed",
@@ -377,7 +386,10 @@ const messages = {
     restaurantName: "Restaurantnavn",
     cuisineStyle: "Kjøkken eller stil",
     neighborhood: "Område",
-    whyGo: "Hvorfor vil du dra dit?",
+    whyGo: "Kommentar eller notat",
+    commentPlaceholder: "Skriv et notat om restauranten…",
+    websitePlaceholder: "https://eksempel.no",
+    foundInDirectory: "Funnet i OpenStreetMap",
     savePlace: "Lagre sted",
     cuisineMissing: "Kjøkken ikke lagt til",
     neighborhoodMissing: "Område ikke lagt til",
@@ -395,6 +407,7 @@ const messages = {
     tryAnotherSearch: "Prøv et annet søk eller endre filteret.",
     searching: "Søker i den globale restaurantoversikten…",
     searchFailed: "Restaurantsøket er midlertidig utilgjengelig.",
+    goToDashboard: "Gå til hovedoversikten",
     enterSearch: "Skriv inn et restaurantnavn eller kjøkken og by for å søke globalt.",
     noWorldResults: "Ingen restauranter funnet. Prøv et navn eller kjøkken og by, som «sushi i Tokyo». ",
     addressMissing: "Adresse ikke oppgitt",
@@ -500,6 +513,8 @@ export default function Home() {
   const [cuisine, setCuisine] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
   const [note, setNote] = useState("");
+  const [websiteUrl, setWebsiteUrl] = useState("");
+  const [worldEntryDrafts, setWorldEntryDrafts] = useState<Record<string, WorldEntryDraft>>({});
   const t = messages[language];
   const activeGroup = groups.find((group) => group.id === activeGroupId) ?? null;
   const activeRestaurants = activeGroup?.restaurants ?? restaurants;
@@ -993,6 +1008,23 @@ export default function Home() {
     }
   }
 
+  function goToDashboard() {
+    setActiveGroupId(null);
+    setSearchMode("list");
+    setSearchCenter(null);
+    setWorldError("");
+    setQuery("");
+    setFilter("Everything");
+    setShowForm(false);
+    setName("");
+    setCuisine("");
+    setNeighborhood("");
+    setNote("");
+    setWebsiteUrl("");
+    setMobileTab("list");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function updateActiveRestaurants(update: (current: Restaurant[]) => Restaurant[]) {
     const previous = activeGroup?.restaurants ?? restaurants;
     const next = update(previous);
@@ -1022,6 +1054,7 @@ export default function Home() {
         cuisine: cuisine.trim() || t.cuisineMissing,
         neighborhood: neighborhood.trim() || t.neighborhoodMissing,
         note: note.trim() || t.addedToList,
+        websiteUrl: normalizeWebsiteInput(websiteUrl),
         status: "Want to try",
         color: "from-amber-100 via-orange-50 to-stone-50",
         symbol: "✨",
@@ -1032,6 +1065,7 @@ export default function Home() {
     setCuisine("");
     setNeighborhood("");
     setNote("");
+    setWebsiteUrl("");
     setFilter("Everything");
     setQuery("");
     setShowForm(false);
@@ -1064,7 +1098,14 @@ export default function Home() {
     updateActiveRestaurants((current) => current.map((restaurant) => restaurant.id === id ? update(restaurant) : restaurant));
   }
 
-  function saveWorldRestaurant(result: WorldwideRestaurant) {
+  function setWorldEntryDraft(result: WorldwideRestaurant, field: keyof WorldEntryDraft, value: string) {
+    setWorldEntryDrafts((current) => {
+      const previous = current[result.id] ?? { note: "", websiteUrl: result.websiteUrl ?? "" };
+      return { ...current, [result.id]: { ...previous, [field]: value } };
+    });
+  }
+
+  function saveWorldRestaurant(result: WorldwideRestaurant, draft: WorldEntryDraft) {
     updateActiveRestaurants((current) => {
       if (current.some((restaurant) => restaurant.id === result.id || restaurant.externalPlaceId === result.id)) return current;
       return [{
@@ -1072,13 +1113,13 @@ export default function Home() {
         name: result.name,
         cuisine: result.cuisine || "Restaurant",
         neighborhood: [result.neighborhood, result.country].filter(Boolean).join(", "),
-        note: "Found in OpenStreetMap",
+        note: draft.note.trim() || t.foundInDirectory,
         status: "Want to try",
         color: "from-amber-100 via-orange-50 to-stone-50",
         symbol: "🍽️",
         externalPlaceId: result.id,
         address: result.address,
-        websiteUrl: result.websiteUrl,
+        websiteUrl: normalizeWebsiteInput(draft.websiteUrl),
         imageUrl: result.imageUrl,
         imageAttribution: result.imageAttribution,
         imageLicense: result.imageLicense,
@@ -1089,6 +1130,11 @@ export default function Home() {
         latitude: result.latitude,
         longitude: result.longitude,
       }, ...current];
+    });
+    setWorldEntryDrafts((current) => {
+      const next = { ...current };
+      delete next[result.id];
+      return next;
     });
   }
 
@@ -1349,7 +1395,7 @@ export default function Home() {
       <a href="#main-content" className="skip-link">{t.skipToContent}</a>
       <div className="mx-auto flex min-h-screen max-w-[1600px]">
         <aside className="hidden w-[264px] shrink-0 flex-col border-r border-[#e6e0dc] bg-white px-5 py-6 lg:flex">
-          <a href="#home" className="flex items-center gap-2.5 px-2 text-xl font-semibold tracking-tight"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#7a3c47] text-white"><Utensils size={18} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></a>
+          <button type="button" aria-label={t.goToDashboard} title={t.goToDashboard} onClick={goToDashboard} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 text-xl font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7a3c47]"><span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#7a3c47] text-white"><Utensils size={18} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></button>
           <div className="mt-10">
             <p className="px-3 text-[10px] font-semibold uppercase tracking-[.16em] text-[#6e655f]">{t.menu}</p>
             <button type="button" onClick={() => { setActiveGroupId(null); setSearchMode("list"); setSearchCenter(null); setQuery(""); }} className={`mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium ${!activeGroup ? "bg-[#f3e9e9] text-[#7a3c47]" : "text-[#5d5450] hover:bg-[#f8f6f3]"}`}><Utensils size={17} />{t.myRestaurants}<span className="ml-auto text-xs text-[#6e655f]">{restaurants.length}</span></button>
@@ -1370,7 +1416,7 @@ export default function Home() {
 
         <section id="home" className="app-safe-top app-safe-bottom min-w-0 flex-1 px-5 sm:px-8 lg:px-12">
           <header id="main-content" className="sticky top-[env(safe-area-inset-top)] z-30 -mx-5 flex items-center justify-between border-b border-[#e8e2de] bg-[#f7f5f2]/90 px-5 py-3 backdrop-blur-xl sm:-mx-8 sm:px-8 sm:py-4 lg:relative lg:top-auto lg:mx-0 lg:border-[#e6e0dc] lg:bg-transparent lg:px-0 lg:py-5 lg:backdrop-blur-none">
-            <a href="#home" className="flex items-center gap-2 text-lg font-semibold tracking-tight lg:hidden"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#7a3c47] text-white"><Utensils size={16} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></a>
+            <button type="button" aria-label={t.goToDashboard} title={t.goToDashboard} onClick={goToDashboard} className="flex cursor-pointer items-center gap-2 rounded-lg text-lg font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7a3c47] lg:hidden"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#7a3c47] text-white"><Utensils size={16} /></span> bordet<span className="-ml-2 text-[#7a3c47]">.</span></button>
             <p className="hidden text-xs text-[#6e655f] lg:block">{t.yourSpace} <span className="px-1.5">/</span> <span className="font-medium text-[#4b3f40]">{activeGroup?.name ?? t.myRestaurants}</span></p>
             <div className="flex items-center gap-3"><LanguagePicker language={language} onChange={changeLanguage} /><button type="button" onClick={() => setShowAccountDialog(true)} className="hidden h-9 max-w-52 items-center gap-2 truncate rounded-lg border border-[#e4dfdb] bg-white px-3 text-xs font-medium text-[#70424a] lg:inline-flex"><CircleUserRound size={15} />{cloudUser?.email || t.account}</button><button type="button" onClick={() => setSelectedProfile({ id: "owner", name: displayName, email: cloudUser?.email ?? "", role: "owner" })} aria-label={t.profile} className="rounded-full ring-2 ring-transparent transition hover:ring-[#f0e4e5]"><Avatar name={displayName} /></button></div>
           </header>
@@ -1414,7 +1460,14 @@ export default function Home() {
 
             {showForm && <form onSubmit={addRestaurant} className="mt-4 rounded-lg border border-[#e4dfdb] bg-white p-4 sm:p-5">
               <div className="mb-4 flex items-center justify-between"><div><p className="text-sm font-semibold">{activeGroup ? t.saveToGroup : t.addToYourList}</p><p className="mt-1 text-xs text-[#6e655f]">{activeGroup && cloudUser ? t.groupCloudNote : activeGroup ? t.groupPreviewNote : t.savedBrowserNotShared}</p></div><button type="button" onClick={() => setShowForm(false)} aria-label={t.close} className="rounded-md p-2 text-[#6e655f] hover:bg-[#f5f0ed]"><X size={17} /></button></div>
-              <div className="grid gap-3 sm:grid-cols-2"><input autoFocus required aria-label={t.restaurantName} value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input aria-label={t.cuisineStyle} value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input aria-label={t.neighborhood} value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><input aria-label={t.whyGo} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.whyGo} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" /><button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white hover:bg-[#612d36] sm:col-span-2"><Check size={16} />{t.savePlace}</button></div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input autoFocus required aria-label={t.restaurantName} value={name} onChange={(event) => setName(event.target.value)} placeholder={t.restaurantName} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" />
+                <input aria-label={t.cuisineStyle} value={cuisine} onChange={(event) => setCuisine(event.target.value)} placeholder={t.cuisineStyle} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" />
+                <input aria-label={t.neighborhood} value={neighborhood} onChange={(event) => setNeighborhood(event.target.value)} placeholder={t.neighborhood} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" />
+                <input type="url" inputMode="url" autoComplete="url" aria-label={t.website} value={websiteUrl} onBlur={() => setWebsiteUrl(normalizeWebsiteInput(websiteUrl) ?? websiteUrl)} onChange={(event) => setWebsiteUrl(event.target.value)} placeholder={t.websitePlaceholder} className="h-11 rounded-lg border border-[#e4dfdb] bg-white px-3 text-sm outline-none focus:border-[#92626b]" />
+                <textarea aria-label={t.whyGo} rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t.commentPlaceholder} className="min-h-11 resize-y rounded-lg border border-[#e4dfdb] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#92626b] sm:col-span-2" />
+                <button type="submit" className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white hover:bg-[#612d36] sm:col-span-2"><Check size={16} />{t.savePlace}</button>
+              </div>
             </form>}
 
             <div id="restaurants" className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
@@ -1444,14 +1497,26 @@ export default function Home() {
             {searchMode === "world" && (query.trim().length >= 2 || searchCenter) && !searchingWorld && !worldError && worldResults.length === 0 && <p className="mt-4 rounded-lg border border-dashed border-[#d6ccca] bg-white py-12 text-center text-sm text-[#6e655f]">{t.noWorldResults}</p>}
             {searchMode === "world" && worldResults.map((result) => {
               const saved = activeRestaurants.some((restaurant) => restaurant.id === result.id || restaurant.externalPlaceId === result.id);
+              const entryDraft = worldEntryDrafts[result.id] ?? { note: "", websiteUrl: result.websiteUrl ?? "" };
               const address = [result.address || result.neighborhood, result.country].filter(Boolean).join(", ");
               const mapUrl = safeExternalHref(result.openStreetMapUrl);
-              const websiteUrl = safeExternalHref(result.websiteUrl);
+              const websiteUrl = safeExternalHref(entryDraft.websiteUrl);
               return <article key={result.id} className="mt-4 overflow-hidden rounded-lg border border-[#e6e0dc] bg-white">
                 <RestaurantPhoto imageUrl={result.imageUrl} name={result.name} missingLabel={t.photoUnavailable} creditLabel={t.photoBy} sourceLabel={t.photoSource} imageAttribution={result.imageAttribution} imageLicense={result.imageLicense} imageLicenseUrl={result.imageLicenseUrl} imageSourceUrl={result.imageSourceUrl} />
                 <div className="p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#6e655f]">OpenStreetMap</p>{result.distanceMeters !== undefined && <span className="rounded-full bg-[#f5f0ed] px-2.5 py-1 text-[10px] font-semibold text-[#70424a]">{t.distanceAway(formatDistance(result.distanceMeters))}</span>}</div><h2 className="mt-2 truncate text-[17px] font-semibold">{result.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{result.cuisine}</p>
                   <p className="mt-4 flex items-start gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#92626b]" />{address && mapUrl ? <a href={mapUrl} target="_blank" rel="noreferrer noopener" className="underline decoration-[#d1c8c4] underline-offset-4">{address}</a> : address || t.addressMissing}</p>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#f1ece9] pt-3"><button type="button" disabled={saved} onClick={() => saveWorldRestaurant(result)} className="rounded-md bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] disabled:cursor-default disabled:opacity-60">{saved ? (activeGroup ? t.savedToGroup : t.savedToList) : (activeGroup ? t.saveToGroup : t.saveToList)}</button><div className="flex flex-wrap items-center gap-3">{getDirectionsUrl(result.latitude, result.longitude) && <a href={getDirectionsUrl(result.latitude, result.longitude)} target="_blank" rel="noreferrer noopener" className="text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4">{t.directions}</a>}{mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}{websiteUrl ? <a href={websiteUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4"><ExternalLink size={13} />{t.website}</a> : <span className="text-xs text-[#6e655f]">{t.websiteNotListed}</span>}</div></div>
+                  {!saved && <div className="mt-4 grid gap-3 border-t border-[#f1ece9] pt-3 sm:grid-cols-2">
+                    <label className="block text-[11px] font-medium text-[#554943]">{t.website}<input type="url" inputMode="url" autoComplete="url" aria-label={`${t.website}: ${result.name}`} value={entryDraft.websiteUrl} onBlur={() => setWorldEntryDraft(result, "websiteUrl", normalizeWebsiteInput(entryDraft.websiteUrl) ?? entryDraft.websiteUrl)} onChange={(event) => setWorldEntryDraft(result, "websiteUrl", event.target.value)} placeholder={t.websitePlaceholder} className="mt-1.5 h-10 w-full rounded-lg border border-[#e4dfdb] bg-white px-3 text-xs outline-none focus:border-[#92626b]" /></label>
+                    <label className="block text-[11px] font-medium text-[#554943]">{t.whyGo}<textarea aria-label={`${t.whyGo}: ${result.name}`} rows={2} maxLength={500} value={entryDraft.note} onChange={(event) => setWorldEntryDraft(result, "note", event.target.value)} placeholder={t.commentPlaceholder} className="mt-1.5 min-h-10 w-full resize-y rounded-lg border border-[#e4dfdb] bg-white px-3 py-2 text-xs outline-none focus:border-[#92626b]" /></label>
+                  </div>}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#f1ece9] pt-3">
+                    <button type="button" disabled={saved} onClick={() => saveWorldRestaurant(result, entryDraft)} className="rounded-md bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] disabled:cursor-default disabled:opacity-60">{saved ? (activeGroup ? t.savedToGroup : t.savedToList) : (activeGroup ? t.saveToGroup : t.saveToList)}</button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {getDirectionsUrl(result.latitude, result.longitude) && <a href={getDirectionsUrl(result.latitude, result.longitude)} target="_blank" rel="noreferrer noopener" className="text-xs font-medium text-[#70424a] underline decoration-[#d1c8c4] underline-offset-4">{t.directions}</a>}
+                      {mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer noopener" className="text-xs text-[#6e655f] underline decoration-[#d1c8c4] underline-offset-4">{t.openStreetMap}</a>}
+                      {websiteUrl ? <a href={websiteUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#70424a] underline decoration-[#d1c8c1] underline-offset-4"><ExternalLink size={13} />{t.website}</a> : <span className="text-xs text-[#6e655f]">{t.websiteNotListed}</span>}
+                    </div>
+                  </div>
                 </div>
               </article>;
             })}
@@ -1562,6 +1627,13 @@ function safeExternalHref(value: string | undefined, allowHttp = true) {
   } catch {
     return undefined;
   }
+}
+
+function normalizeWebsiteInput(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  return safeExternalHref(withProtocol);
 }
 
 function getDirectionsUrl(latitude: number | undefined, longitude: number | undefined) {
