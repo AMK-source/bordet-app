@@ -17,6 +17,7 @@ type PhotonFeature = {
     state?: string;
     street?: string;
     website?: string;
+    wikidata?: string;
   };
 };
 
@@ -37,6 +38,7 @@ type Candidate = {
   elementId: string;
   photonImage?: string;
   photonWebsite?: string;
+  photonWikidata?: string;
   addressParts: {
     houseNumber?: string;
     street?: string;
@@ -90,6 +92,12 @@ type CommonsPage = {
   }>;
 };
 
+type WikidataSearchResult = {
+  id?: string;
+  label?: string;
+  description?: string;
+};
+
 const RESTAURANT_TAGS = new Set(["restaurant"]);
 const SEARCH_CONTACT_INPUT = process.env.NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL?.trim() || "aron_knott@outlook.com";
 const SEARCH_CONTACT = SEARCH_CONTACT_INPUT && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(SEARCH_CONTACT_INPUT)
@@ -108,6 +116,17 @@ export async function GET(request: NextRequest) {
 
   if (query.length > 100) {
     return NextResponse.json({ error: "Search text is too long." }, { status: 400 });
+  }
+
+  if (params.get("websiteLookup") === "true") {
+    const area = params.get("area")?.trim() ?? "";
+    if (query.length < 2 || area.length > 100) {
+      return NextResponse.json({ error: "A restaurant name is required for website lookup." }, { status: 400 });
+    }
+    const websiteUrl = await findOfficialWebsite(query, area, params.get("lang") === "nb" ? "nb" : "en");
+    return NextResponse.json({ websiteUrl }, {
+      headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" },
+    });
   }
 
   if (nearby) {
@@ -155,7 +174,17 @@ export async function GET(request: NextRequest) {
         ?? getCommonsFileTitle(candidate.photonImage);
       return title ? [title] : [];
     }))].slice(0, 50);
-    const commonsPhotos = await fetchCommonsPhotos(imageTitles);
+    const wikidataIds = candidates.flatMap((candidate) => {
+      const tags = osmTags.get(`${candidate.elementType}/${candidate.elementId}`) ?? {};
+      const hasTaggedWebsite = [tags.website, tags["contact:website"], tags.url, tags["contact:url"], candidate.photonWebsite]
+        .some((value) => normalizeExternalUrl(value, true));
+      const id = tags.wikidata ?? candidate.photonWikidata;
+      return !hasTaggedWebsite && id ? [id] : [];
+    });
+    const [commonsPhotos, wikidataWebsites] = await Promise.all([
+      fetchCommonsPhotos(imageTitles),
+      fetchWikidataWebsites(wikidataIds),
+    ]);
     const results = candidates.map((candidate): RestaurantResult => {
       const tags = osmTags.get(`${candidate.elementType}/${candidate.elementId}`) ?? {};
       const houseNumber = tags["addr:housenumber"] ?? candidate.addressParts.houseNumber;
@@ -164,7 +193,8 @@ export async function GET(request: NextRequest) {
       const city = tags["addr:city"] ?? candidate.addressParts.city;
       const streetAddress = [houseNumber, street].filter(Boolean).join(" ");
       const address = [streetAddress, postcode, city].filter(Boolean).join(", ") || candidate.address;
-      const websiteUrl = [tags.website, tags["contact:website"], tags.url, tags["contact:url"], candidate.photonWebsite]
+      const wikidataId = tags.wikidata ?? candidate.photonWikidata;
+      const websiteUrl = [tags.website, tags["contact:website"], tags.url, tags["contact:url"], candidate.photonWebsite, wikidataId ? wikidataWebsites.get(wikidataId) : undefined]
         .map((value) => normalizeExternalUrl(value, true))
         .find((value) => value !== undefined);
       const imageTitle = getCommonsFileTitle(tags.wikimedia_commons)
@@ -222,7 +252,16 @@ async function searchNearby(query: string, latitude: number, longitude: number, 
       const title = getCommonsFileTitle(element.tags?.wikimedia_commons) ?? getCommonsFileTitle(element.tags?.image);
       return title ? [title] : [];
     }))].slice(0, 50);
-    const commonsPhotos = await fetchCommonsPhotos(imageTitles);
+    const wikidataIds = elements.flatMap((element) => {
+      const tags = element.tags;
+      if (!tags?.wikidata || [tags.website, tags["contact:website"], tags.url, tags["contact:url"]]
+        .some((value) => normalizeExternalUrl(value, true))) return [];
+      return [tags.wikidata];
+    });
+    const [commonsPhotos, wikidataWebsites] = await Promise.all([
+      fetchCommonsPhotos(imageTitles),
+      fetchWikidataWebsites(wikidataIds),
+    ]);
     const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean);
     const results = elements.flatMap((element): RestaurantResult[] => {
       const tags = element.tags;
@@ -254,7 +293,7 @@ async function searchNearby(query: string, latitude: number, longitude: number, 
         neighborhood: tags["addr:suburb"] ?? tags["addr:district"] ?? tags["addr:city"] ?? "",
         country: tags["addr:country"] ?? "",
         openStreetMapUrl: `https://www.openstreetmap.org/${elementType}/${element.id}`,
-        websiteUrl: [tags.website, tags["contact:website"], tags.url, tags["contact:url"]]
+        websiteUrl: [tags.website, tags["contact:website"], tags.url, tags["contact:url"], tags.wikidata ? wikidataWebsites.get(tags.wikidata) : undefined]
           .map((value) => normalizeExternalUrl(value, true))
           .find((value) => value !== undefined),
         imageUrl: photo?.thumbUrl,
@@ -346,7 +385,14 @@ async function searchNearbyWithPhoton(query: string, latitude: number, longitude
       const title = getCommonsFileTitle(candidate.photonImage);
       return title ? [title] : [];
     }))].slice(0, 50);
-    const commonsPhotos = await fetchCommonsPhotos(imageTitles);
+    const wikidataIds = candidates.flatMap((candidate) => {
+      const hasTaggedWebsite = [candidate.photonWebsite].some((value) => normalizeExternalUrl(value, true));
+      return !hasTaggedWebsite && candidate.photonWikidata ? [candidate.photonWikidata] : [];
+    });
+    const [commonsPhotos, wikidataWebsites] = await Promise.all([
+      fetchCommonsPhotos(imageTitles),
+      fetchWikidataWebsites(wikidataIds),
+    ]);
     const results: RestaurantResult[] = candidates.map((candidate) => {
       const imageTitle = getCommonsFileTitle(candidate.photonImage);
       const photo = imageTitle ? commonsPhotos.get(imageTitle) : undefined;
@@ -358,7 +404,8 @@ async function searchNearbyWithPhoton(query: string, latitude: number, longitude
         neighborhood: candidate.neighborhood,
         country: candidate.country,
         openStreetMapUrl: candidate.openStreetMapUrl,
-        websiteUrl: normalizeExternalUrl(candidate.photonWebsite, true),
+        websiteUrl: normalizeExternalUrl(candidate.photonWebsite, true)
+          ?? (candidate.photonWikidata ? wikidataWebsites.get(candidate.photonWikidata) : undefined),
         imageUrl: photo?.thumbUrl,
         imageAttribution: photo?.attribution,
         imageLicense: photo?.license,
@@ -409,6 +456,7 @@ function photonFeatureToCandidate(feature: PhotonFeature): Candidate | undefined
     elementId,
     photonImage: properties.image,
     photonWebsite: properties.website,
+    photonWikidata: properties.wikidata,
     latitude,
     longitude,
     addressParts: {
@@ -454,6 +502,172 @@ async function fetchOsmTags(candidates: Candidate[]) {
     // Return Photon results without extra metadata if the tag lookup is unavailable.
   }
   return tagsByElement;
+}
+
+async function findOfficialWebsite(name: string, area: string, language: "en" | "nb") {
+  const url = new URL("https://photon.komoot.io/api/");
+  url.searchParams.set("q", [name, area].filter(Boolean).join(" "));
+  url.searchParams.set("limit", "20");
+  url.searchParams.set("lang", language);
+  url.searchParams.set("osm_tag", "amenity:restaurant");
+
+  try {
+    const response = await fetch(url, {
+      headers: { "User-Agent": PHOTON_USER_AGENT },
+      signal: AbortSignal.timeout(2500),
+      next: { revalidate: 86400 },
+    });
+    if (response.ok) {
+      const data = await response.json() as { features?: PhotonFeature[] };
+      const normalizedName = normalizeSearchText(name);
+      const candidates = (data.features ?? [])
+        .map(photonFeatureToCandidate)
+        .filter((candidate): candidate is Candidate => candidate !== undefined)
+        .filter((candidate) => normalizeSearchText(candidate.name) === normalizedName);
+      const tagsByElement = await fetchOsmTags(candidates);
+      const byCandidate = candidates.map((candidate) => {
+        const tags = tagsByElement.get(`${candidate.elementType}/${candidate.elementId}`) ?? {};
+        const directWebsite = [tags.website, tags["contact:website"], tags.url, tags["contact:url"], candidate.photonWebsite]
+          .map((value) => normalizeExternalUrl(value, true))
+          .find((value) => value !== undefined);
+        return { candidate, tags, directWebsite };
+      });
+      const directWebsite = chooseUniqueRestaurantWebsite(
+        byCandidate.flatMap(({ candidate, directWebsite }) => directWebsite ? [{ location: candidate, website: directWebsite }] : []),
+        area,
+        candidates.length,
+      );
+      if (directWebsite) return directWebsite;
+
+      const wikidataIds = byCandidate.flatMap(({ tags, candidate }) => {
+        const id = tags.wikidata ?? candidate.photonWikidata;
+        return id ? [id] : [];
+      });
+      const wikidataWebsites = await fetchWikidataWebsites(wikidataIds);
+      const wikidataWebsite = chooseUniqueRestaurantWebsite(
+        byCandidate.flatMap(({ candidate, tags }) => {
+          const id = tags.wikidata ?? candidate.photonWikidata;
+          const website = id ? wikidataWebsites.get(id) : undefined;
+          return website ? [{ location: candidate, website }] : [];
+        }),
+        area,
+        candidates.length,
+      );
+      if (wikidataWebsite) return wikidataWebsite;
+    } else {
+      logUpstreamStatus("Photon restaurant website lookup", response.status);
+    }
+  } catch (error) {
+    logUpstreamFailure("Photon restaurant website lookup", error);
+  }
+
+  return findWikidataWebsite(name, area, language);
+}
+
+function chooseUniqueRestaurantWebsite(
+  candidates: Array<{ location: Pick<Candidate, "address" | "neighborhood">; website: string }>,
+  area: string,
+  matchCount: number,
+) {
+  const localMatches = area
+    ? candidates.filter(({ location }) => locationMatchesArea(location, area))
+    : [];
+  const selected = localMatches.length ? localMatches : matchCount === 1 ? candidates : [];
+  const websites = [...new Set(selected.map((candidate) => candidate.website))];
+  return websites.length === 1 ? websites[0] : undefined;
+}
+
+function locationMatchesArea(location: { address?: string; neighborhood?: string }, area: string) {
+  const normalizedArea = normalizeSearchText(area);
+  const normalizedLocation = normalizeSearchText([location.neighborhood, location.address].filter(Boolean).join(" "));
+  if (!normalizedArea || !normalizedLocation) return false;
+  if (normalizedLocation.includes(normalizedArea)) return true;
+  return normalizedArea.split(/\s+/).some((part) => part.length >= 3 && normalizedLocation.includes(part));
+}
+
+async function findWikidataWebsite(name: string, area: string, language: "en" | "nb") {
+  const url = new URL("https://www.wikidata.org/w/api.php");
+  url.searchParams.set("action", "wbsearchentities");
+  url.searchParams.set("format", "json");
+  url.searchParams.set("language", language);
+  url.searchParams.set("search", [name, area].filter(Boolean).join(" "));
+  url.searchParams.set("limit", "10");
+  url.searchParams.set("type", "item");
+
+  try {
+    const response = await fetch(url, {
+      headers: { "User-Agent": PHOTON_USER_AGENT, Accept: "application/json" },
+      signal: AbortSignal.timeout(1500),
+      next: { revalidate: 86400 },
+    });
+    if (!response.ok) {
+      logUpstreamStatus("Wikidata restaurant website search", response.status);
+      return undefined;
+    }
+
+    const data = await response.json() as { search?: WikidataSearchResult[] };
+    const normalizedName = normalizeSearchText(name);
+    const exactResults = (data.search ?? []).filter((result) => result.id && normalizeSearchText(result.label ?? "") === normalizedName);
+    if (exactResults.length === 0) return undefined;
+
+    const websites = await fetchWikidataWebsites(exactResults.flatMap((result) => result.id ? [result.id] : []));
+    const candidates = exactResults.flatMap((result) => {
+      const website = result.id ? websites.get(result.id) : undefined;
+      return website ? [{ location: { address: result.description ?? "", neighborhood: "" }, website }] : [];
+    });
+    const localMatches = area
+      ? candidates.filter(({ location }) => locationMatchesArea(location, area))
+      : [];
+    const selected = localMatches.length ? localMatches : exactResults.length === 1 ? candidates : [];
+    const uniqueWebsites = [...new Set(selected.map((candidate) => candidate.website))];
+    return uniqueWebsites.length === 1 ? uniqueWebsites[0] : undefined;
+  } catch (error) {
+    logUpstreamFailure("Wikidata restaurant website search", error);
+    return undefined;
+  }
+}
+
+async function fetchWikidataWebsites(ids: string[]) {
+  const websites = new Map<string, string>();
+  const wikidataIds = [...new Set(ids.filter((id) => /^Q\d+$/.test(id)))].slice(0, 50);
+  if (wikidataIds.length === 0) return websites;
+
+  const url = new URL("https://www.wikidata.org/w/api.php");
+  url.searchParams.set("action", "wbgetentities");
+  url.searchParams.set("format", "json");
+  url.searchParams.set("ids", wikidataIds.join("|"));
+  url.searchParams.set("props", "claims");
+
+  try {
+    const response = await fetch(url, {
+      headers: { "User-Agent": PHOTON_USER_AGENT, Accept: "application/json" },
+      signal: AbortSignal.timeout(1500),
+      next: { revalidate: 86400 },
+    });
+    if (!response.ok) {
+      logUpstreamStatus("Wikidata restaurant websites", response.status);
+      return websites;
+    }
+
+    const data = await response.json() as {
+      entities?: Record<string, {
+        claims?: Record<string, Array<{
+          mainsnak?: { datavalue?: { value?: unknown } };
+        }>>;
+      }>;
+    };
+    for (const [id, entity] of Object.entries(data.entities ?? {})) {
+      const website = entity.claims?.P856?.flatMap((claim) => {
+        const value = claim.mainsnak?.datavalue?.value;
+        return typeof value === "string" ? [normalizeExternalUrl(value, true)] : [];
+      }).find((value): value is string => value !== undefined);
+      if (website) websites.set(id, website);
+    }
+  } catch (error) {
+    logUpstreamFailure("Wikidata restaurant websites", error);
+  }
+
+  return websites;
 }
 
 async function fetchCommonsPhotos(fileTitles: string[]) {
@@ -527,7 +741,11 @@ function formatCuisine(value?: string) {
 }
 
 function normalizeSearchText(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
+  return value.normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 }
 
 function calculateDistanceMeters(fromLatitude: number, fromLongitude: number, toLatitude: number, toLongitude: number) {
