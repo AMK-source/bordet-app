@@ -215,6 +215,7 @@ const messages = {
     saveChanges: "Save changes",
     savePlace: "Save place",
     cuisineMissing: "Cuisine not added",
+    restaurantType: "Restaurant",
     neighborhoodMissing: "Neighborhood not added",
     addedToList: "Added to your list",
     markVisited: "Mark visited",
@@ -400,6 +401,7 @@ const messages = {
     saveChanges: "Lagre endringer",
     savePlace: "Lagre sted",
     cuisineMissing: "Kjøkken ikke lagt til",
+    restaurantType: "Restaurant",
     neighborhoodMissing: "Område ikke lagt til",
     addedToList: "Lagt til på listen din",
     markVisited: "Marker som besøkt",
@@ -1046,7 +1048,7 @@ export default function Home() {
     setWebsiteLookupMessage("");
     setRestaurantFormError("");
     setMobileTab("list");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "auto" });
   }
 
   function resetRestaurantForm() {
@@ -1090,7 +1092,7 @@ export default function Home() {
     setWebsiteLookupMessage("");
     setRestaurantFormError("");
     setShowForm(true);
-    window.setTimeout(() => document.getElementById("restaurant-entry-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+    window.setTimeout(() => document.getElementById("restaurant-entry-form")?.scrollIntoView({ behavior: "auto", block: "start" }), 0);
   }
 
   function saveRestaurantEdit(event: FormEvent<HTMLFormElement>) {
@@ -1549,7 +1551,7 @@ export default function Home() {
           {cloudError && <p role="alert" className="mx-auto mt-3 max-w-[1120px] rounded-lg bg-[#fcf2f1] p-3 text-xs leading-5 text-[#9a443d]">{cloudError}</p>}
           {websiteLookupMessage && <p role="status" className="mx-auto mt-3 max-w-[1120px] rounded-lg bg-[#f5f1ee] p-3 text-xs leading-5 text-[#70424a]">{websiteLookupMessage}</p>}
 
-          <div className={`mx-auto max-w-[1120px] ${mobileTab === "groups" || mobileTab === "profile" ? "hidden lg:block" : "app-view-enter"}`}>
+          <div className={`mx-auto max-w-[1120px] ${mobileTab === "groups" || mobileTab === "profile" ? "hidden lg:block" : ""}`}>
             <div className="mt-5 flex flex-wrap items-end justify-between gap-3 border-b border-[#e6e0dc] pb-5 sm:mt-10 sm:gap-4 sm:pb-6">
               <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#92626b] sm:text-xs">{searchMode === "world" ? t.findWorldwide : activeGroup ? t.currentGroup : t.myRestaurants}</p><h1 className="mt-1.5 text-[28px] font-semibold leading-tight tracking-[-.04em] sm:mt-2 sm:text-[36px]">{searchMode === "world" ? t.findWorldwide : activeGroup ? t.groupPageTitle(activeGroup.name) : t.greeting(displayName)}</h1><p className="mt-1.5 max-w-2xl text-[13px] leading-5 text-[#6e655f] sm:mt-2 sm:text-sm sm:leading-6">{searchMode === "world" ? t.worldSearchHint : activeGroup ? t.groupPageDescription : t.heroSubtitle}</p></div>
               <div className="hidden flex-wrap gap-2 sm:flex">{activeGroup && <button type="button" onClick={() => { setFriendError(""); setShowAddFriend(true); }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#ddd3d1] bg-white px-3.5 text-sm font-medium text-[#75474e] hover:bg-[#fcf9f8]"><Plus size={16} />{t.addFriend}</button>}<button type="button" onClick={openAddRestaurantForm} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-3.5 text-sm font-semibold text-white transition hover:bg-[#612d36]"><Plus size={16} />{t.addRestaurant}</button></div>
@@ -1601,7 +1603,7 @@ export default function Home() {
 
             <div id="restaurants" className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
               {searchMode === "list" && visibleRestaurants.map((restaurant) => <article key={restaurant.id} className="rounded-2xl border border-[#e8e2de] bg-white p-4 shadow-[0_8px_28px_-24px_rgba(43,32,34,.3)] transition hover:border-[#ded2d1] hover:shadow-[0_12px_32px_-22px_rgba(43,32,34,.4)] sm:rounded-xl sm:shadow-none sm:hover:shadow-[0_8px_24px_-20px_rgba(43,32,34,.35)]">
-                {(restaurant.imageUrl || restaurant.imageLicense) && <div className="-mx-4 -mt-4 mb-4 overflow-hidden rounded-t-lg"><RestaurantPhoto imageUrl={restaurant.imageUrl} name={restaurant.name} missingLabel={t.photoUnavailable} creditLabel={t.photoBy} sourceLabel={t.photoSource} imageAttribution={restaurant.imageAttribution} imageLicense={restaurant.imageLicense} imageLicenseUrl={restaurant.imageLicenseUrl} imageSourceUrl={restaurant.imageSourceUrl} /></div>}
+                <div className="-mx-4 -mt-4 mb-4 overflow-hidden rounded-t-lg"><RestaurantPhoto imageUrl={restaurant.imageUrl} name={restaurant.name} cuisine={restaurant.cuisine === t.cuisineMissing ? t.restaurantType : restaurant.cuisine} missingLabel={t.photoUnavailable} creditLabel={t.photoBy} sourceLabel={t.photoSource} imageAttribution={restaurant.imageAttribution} imageLicense={restaurant.imageLicense} imageLicenseUrl={restaurant.imageLicenseUrl} imageSourceUrl={restaurant.imageSourceUrl} /></div>
                 <div className="flex items-center justify-between gap-3"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${restaurant.status === "Been there" ? "bg-[#edf0f3] text-[#5b6577]" : "bg-[#f4eee5] text-[#725827]"}`}>{restaurant.status === "Been there" ? t.beenThere : t.wantToTry}</span>{restaurant.rating && <span className="flex items-center gap-1 text-xs font-semibold text-[#4c4440]"><Star size={13} className="fill-[#bf9850] text-[#bf9850]" />{restaurant.rating}/6 · {t.ratingScale[restaurant.rating - 1]}</span>}</div>
                 <h2 className="mt-4 truncate text-[17px] font-semibold tracking-[-.02em]">{restaurant.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{restaurant.cuisine}</p>
                 {activeGroup && restaurant.ratingAverage !== undefined && (restaurant.ratingCount ?? 0) > 0 && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#faf6ed] px-2.5 py-1 text-[11px] text-[#645437]"><Star size={12} className="fill-[#bf9850] text-[#bf9850]" /><span>{t.groupRating}</span><strong className="font-semibold">{restaurant.ratingAverage.toFixed(1)}/6</strong><span className="text-[#847758]">· {t.ratingsCount(restaurant.ratingCount ?? 0)}</span></p>}
@@ -1611,7 +1613,7 @@ export default function Home() {
                 <p className="mt-3 min-h-8 border-t border-[#f1ece9] pt-3 text-xs leading-5 text-[#6e655f]">{restaurant.note}</p>
                 <div className="mt-3 border-t border-[#f1ece9] pt-3">
                   {restaurant.status === "Been there" ? <div><div className="flex items-center justify-between gap-2"><p className="text-xs font-medium text-[#554943]">{t.yourRating}</p><span className="text-right text-[11px] text-[#6e655f]">{restaurant.rating ? `${restaurant.rating}/6 · ${t.ratingScale[restaurant.rating - 1]}` : t.notRated}</span></div><div className="mt-2 grid grid-cols-6 gap-1.5" role="group" aria-label={`${t.rate} ${restaurant.name}`}>
-                    {[1, 2, 3, 4, 5, 6].map((score) => <button key={score} type="button" title={t.ratingScale[score - 1]} aria-label={t.rateScore(restaurant.name, score, t.ratingScale[score - 1])} aria-pressed={restaurant.rating === score} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: score }))} className={`min-h-10 rounded-lg border text-sm font-semibold transition active:scale-95 ${restaurant.rating === score ? "border-[#7a3c47] bg-[#7a3c47] text-white shadow-sm" : "border-[#e8e2de] bg-[#fbf9f7] text-[#554943] hover:border-[#c8aeb1] hover:bg-[#f6efee]"}`}>{score}</button>)}
+                    {[1, 2, 3, 4, 5, 6].map((score) => <button key={score} type="button" title={t.ratingScale[score - 1]} aria-label={t.rateScore(restaurant.name, score, t.ratingScale[score - 1])} aria-pressed={restaurant.rating === score} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, rating: score }))} className={`min-h-10 rounded-lg border text-sm font-semibold transition ${restaurant.rating === score ? "border-[#7a3c47] bg-[#7a3c47] text-white shadow-sm" : "border-[#e8e2de] bg-[#fbf9f7] text-[#554943] hover:border-[#c8aeb1] hover:bg-[#f6efee]"}`}>{score}</button>)}
                   </div></div> : <button type="button" onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Been there" }))} className="min-h-10 rounded-lg bg-[#f3e9e9] px-3 py-2 text-xs font-semibold text-[#70424a] hover:bg-[#ede1e2]">{t.markVisited}</button>}
                   <div className="mt-2 flex items-center justify-end gap-1">
                     {restaurant.status === "Been there" && <button type="button" aria-label={`${t.moveBack}: ${restaurant.name}`} title={t.moveBack} onClick={() => updateRestaurant(restaurant.id, (current) => ({ ...current, status: "Want to try", rating: undefined }))} className="min-h-9 rounded-md px-2 py-2 text-[11px] text-[#6e655f] hover:bg-[#f5f0ed]">{t.undo}</button>}
@@ -1638,7 +1640,7 @@ export default function Home() {
               const mapUrl = safeExternalHref(result.openStreetMapUrl);
               const websiteUrl = safeExternalHref(entryDraft.websiteUrl);
               return <article key={result.id} className="mt-4 overflow-hidden rounded-lg border border-[#e6e0dc] bg-white">
-                <RestaurantPhoto imageUrl={result.imageUrl} name={result.name} missingLabel={t.photoUnavailable} creditLabel={t.photoBy} sourceLabel={t.photoSource} imageAttribution={result.imageAttribution} imageLicense={result.imageLicense} imageLicenseUrl={result.imageLicenseUrl} imageSourceUrl={result.imageSourceUrl} />
+                <RestaurantPhoto imageUrl={result.imageUrl} name={result.name} cuisine={result.cuisine || t.restaurantType} missingLabel={t.photoUnavailable} creditLabel={t.photoBy} sourceLabel={t.photoSource} imageAttribution={result.imageAttribution} imageLicense={result.imageLicense} imageLicenseUrl={result.imageLicenseUrl} imageSourceUrl={result.imageSourceUrl} />
                 <div className="p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#6e655f]">OpenStreetMap</p>{result.distanceMeters !== undefined && <span className="rounded-full bg-[#f5f0ed] px-2.5 py-1 text-[10px] font-semibold text-[#70424a]">{t.distanceAway(formatDistance(result.distanceMeters))}</span>}</div><h2 className="mt-2 truncate text-[17px] font-semibold">{result.name}</h2><p className="mt-1 text-xs text-[#6e655f]">{result.cuisine}</p>
                   <p className="mt-4 flex items-start gap-1.5 text-xs text-[#6e655f]"><MapPin size={13} className="mt-0.5 shrink-0 text-[#92626b]" />{address && mapUrl ? <a href={mapUrl} target="_blank" rel="noreferrer noopener" className="underline decoration-[#d1c8c4] underline-offset-4">{address}</a> : address || t.addressMissing}</p>
                   {!saved && <div className="mt-4 grid gap-3 border-t border-[#f1ece9] pt-3 sm:grid-cols-2">
@@ -1660,14 +1662,14 @@ export default function Home() {
             {searchMode === "list" && !activeGroup && <p className="mt-4 text-center text-[11px] text-[#6e655f]">{t.localOnly}</p>}
           </div>
 
-          <div className={mobileTab === "groups" ? "app-view-enter lg:hidden" : "hidden lg:hidden"}>
+          <div className={mobileTab === "groups" ? "lg:hidden" : "hidden lg:hidden"}>
             <div className="mx-auto max-w-[720px] pt-7">
               <div className="flex items-end justify-between gap-4 border-b border-[#e6e0dc] pb-5"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{t.yourSpace}</p><h1 className="mt-2 text-3xl font-semibold tracking-[-.035em]">{t.navGroups}</h1><p className="mt-2 text-sm leading-6 text-[#6e655f]">{t.groupPageDescription}</p></div><button type="button" onClick={() => setShowCreateGroup(true)} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#7a3c47] px-3.5 text-sm font-semibold text-white"><Plus size={16} />{t.createGroup}</button></div>
-              {groups.length > 0 ? <div className="mt-4 space-y-3">{groups.map((group) => <button key={group.id} type="button" onClick={() => { setActiveGroupId(group.id); setSearchMode("list"); setSearchCenter(null); setQuery(""); setMobileTab("list"); }} className={`app-view-enter flex w-full items-center gap-3 rounded-xl border bg-white p-4 text-left transition active:scale-[.99] ${activeGroupId === group.id ? "border-[#d8bfc2] ring-2 ring-[#f3e9e9]" : "border-[#e6e0dc] hover:border-[#d8bfc2]"}`}><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f3e9e9] text-sm font-semibold text-[#7a3c47]">{getInitials(group.name)}</span><span className="min-w-0 flex-1"><span className="block truncate font-semibold text-[#312a28]">{group.name}</span><span className="mt-1 block text-xs text-[#6e655f]">{group.members.length} {t.members.toLowerCase()} · {group.restaurants.length} {t.places}</span></span><span className="flex shrink-0 items-center gap-1 text-xs font-medium text-[#92626b]">{t.openGroup}<ArrowRight size={15} /></span></button>)}</div> : <div className="mt-5 rounded-xl border border-dashed border-[#d6ccca] bg-white px-5 py-12 text-center"><UsersRound className="mx-auto text-[#92626b]" size={24} /><p className="mt-3 font-semibold">{t.noGroups}</p><p className="mt-1 text-sm text-[#6e655f]">{t.createGroupIntro}</p><button type="button" onClick={() => setShowCreateGroup(true)} className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white"><Plus size={16} />{t.createGroup}</button></div>}
+              {groups.length > 0 ? <div className="mt-4 space-y-3">{groups.map((group) => <button key={group.id} type="button" onClick={() => { setActiveGroupId(group.id); setSearchMode("list"); setSearchCenter(null); setQuery(""); setMobileTab("list"); }} className={`flex w-full items-center gap-3 rounded-xl border bg-white p-4 text-left transition ${activeGroupId === group.id ? "border-[#d8bfc2] ring-2 ring-[#f3e9e9]" : "border-[#e6e0dc] hover:border-[#d8bfc2]"}`}><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f3e9e9] text-sm font-semibold text-[#7a3c47]">{getInitials(group.name)}</span><span className="min-w-0 flex-1"><span className="block truncate font-semibold text-[#312a28]">{group.name}</span><span className="mt-1 block text-xs text-[#6e655f]">{group.members.length} {t.members.toLowerCase()} · {group.restaurants.length} {t.places}</span></span><span className="flex shrink-0 items-center gap-1 text-xs font-medium text-[#92626b]">{t.openGroup}<ArrowRight size={15} /></span></button>)}</div> : <div className="mt-5 rounded-xl border border-dashed border-[#d6ccca] bg-white px-5 py-12 text-center"><UsersRound className="mx-auto text-[#92626b]" size={24} /><p className="mt-3 font-semibold">{t.noGroups}</p><p className="mt-1 text-sm text-[#6e655f]">{t.createGroupIntro}</p><button type="button" onClick={() => setShowCreateGroup(true)} className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#7a3c47] px-4 text-sm font-semibold text-white"><Plus size={16} />{t.createGroup}</button></div>}
             </div>
           </div>
 
-          <div className={mobileTab === "profile" ? "app-view-enter lg:hidden" : "hidden lg:hidden"}>
+          <div className={mobileTab === "profile" ? "lg:hidden" : "hidden lg:hidden"}>
             <div className="mx-auto max-w-[720px] pt-7">
               <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#92626b]">{t.yourSpace}</p><h1 className="mt-2 text-3xl font-semibold tracking-[-.035em]">{t.navProfile}</h1>
               <div className="mt-5 flex items-center gap-4 rounded-xl border border-[#e6e0dc] bg-white p-5"><Avatar name={displayName} /><div><p className="font-semibold">{displayName}</p><p className="mt-1 text-xs text-[#6e655f]">{cloudUser ? t.cloudSync : t.profileStored}</p></div></div>
@@ -1681,7 +1683,7 @@ export default function Home() {
       </div>
 
       <nav aria-label={t.menu} className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e8e2de] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_28px_-24px_rgba(43,32,34,.3)] backdrop-blur-xl lg:hidden">
-        <div className="mx-auto grid min-h-[68px] max-w-[520px] grid-cols-5 items-center px-1 pt-1.5">{mobileNavigation.map(({ id, label, Icon }) => id === "add" ? <button key={id} type="button" aria-label={t.addRestaurant} onClick={() => { setSearchMode("list"); setQuery(""); setMobileTab("list"); openAddRestaurantForm(); }} className="flex min-h-14 flex-col items-center justify-center gap-1 text-[9px] font-semibold text-[#6f4148] active:scale-95"><span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#7a3c47] text-white shadow-[0_6px_14px_-6px_rgba(73,34,42,.65)]"><Icon size={19} strokeWidth={2.3} /></span><span>{label}</span></button> : <button key={id} type="button" aria-current={mobileTab === id ? "page" : undefined} onClick={() => navigateMobile(id)} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[9px] font-medium transition-transform duration-150 active:scale-95 ${mobileTab === id ? "bg-[#f5eeee] text-[#7a3c47]" : "text-[#706763] hover:text-[#43383a]"}`}><Icon size={19} strokeWidth={mobileTab === id ? 2.2 : 1.8} /><span>{label}</span></button>)}</div>
+        <div className="mx-auto grid min-h-[68px] max-w-[520px] grid-cols-5 items-center px-1 pt-1.5">{mobileNavigation.map(({ id, label, Icon }) => id === "add" ? <button key={id} type="button" aria-label={t.addRestaurant} onClick={() => { setSearchMode("list"); setQuery(""); setMobileTab("list"); openAddRestaurantForm(); }} className="flex min-h-14 flex-col items-center justify-center gap-1 text-[9px] font-semibold text-[#6f4148]"><span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#7a3c47] text-white shadow-[0_6px_14px_-6px_rgba(73,34,42,.65)]"><Icon size={19} strokeWidth={2.3} /></span><span>{label}</span></button> : <button key={id} type="button" aria-current={mobileTab === id ? "page" : undefined} onClick={() => navigateMobile(id)} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[9px] font-medium transition-colors duration-150 ${mobileTab === id ? "bg-[#f5eeee] text-[#7a3c47]" : "text-[#706763] hover:text-[#43383a]"}`}><Icon size={19} strokeWidth={mobileTab === id ? 2.2 : 1.8} /><span>{label}</span></button>)}</div>
       </nav>
 
       {showAccountDialog && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2b2022]/35 p-4">
@@ -1867,6 +1869,7 @@ function isPhotoSchemaError(error: unknown) {
 function RestaurantPhoto({
   imageUrl,
   name,
+  cuisine,
   missingLabel,
   creditLabel,
   sourceLabel,
@@ -1877,6 +1880,7 @@ function RestaurantPhoto({
 }: {
   imageUrl?: string;
   name: string;
+  cuisine: string;
   missingLabel: string;
   creditLabel: string;
   sourceLabel: string;
@@ -1903,9 +1907,17 @@ function RestaurantPhoto({
     </figure>;
   }
 
-  return <div role="img" aria-label={`${name}. ${missingLabel}`} className="flex h-40 w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#f5efed] to-[#eee5e3] text-[#70424a]">
-    <Utensils size={24} strokeWidth={1.6} aria-hidden="true" />
-    <span className="px-4 text-center text-xs font-medium">{missingLabel}</span>
+  return <div role="img" aria-label={`${name}, ${cuisine}. ${missingLabel}`} className="relative flex h-40 w-full items-center overflow-hidden bg-gradient-to-br from-[#f8f2f0] via-[#f2e8e5] to-[#eadedb] px-5 text-[#70424a] sm:px-6">
+    <div aria-hidden="true" className="absolute -right-6 -top-12 h-40 w-40 rounded-full border border-[#cdb7b3]/70" />
+    <div aria-hidden="true" className="absolute -right-1 -top-7 h-32 w-32 rounded-full border border-[#cdb7b3]/50" />
+    <div className="relative z-10 min-w-0 flex-1">
+      <p className="truncate text-[10px] font-semibold uppercase tracking-[.16em] text-[#92626b]">{cuisine}</p>
+      <p className="mt-2 max-w-[70%] truncate text-base font-semibold tracking-[-.02em] text-[#433638]">{name}</p>
+    </div>
+    <div aria-hidden="true" className="relative mr-2 flex h-[76px] w-[76px] shrink-0 items-center justify-center rounded-full border border-[#cdb7b3] bg-white/70 shadow-[0_8px_22px_-16px_rgba(43,32,34,.55)]">
+      <span className="absolute inset-[7px] rounded-full border border-[#e3d6d2]" />
+      <Utensils size={27} strokeWidth={1.5} className="relative text-[#7a3c47]" />
+    </div>
   </div>;
 }
 
